@@ -128,13 +128,15 @@ python3 scripts/build_data.py     # app/data/data.json 생성 (프론트엔드�
 
 정적 호스팅이면 어디든 됩니다(예: Cloudflare Pages, GitHub Pages, Netlify, Vercel). `app/` 폴더를 그대로 올리면 끝입니다.
 
+- **현재 배포 (GitHub Pages, 무료)**: https://blackpel82.github.io/seoul-ai-reality/ — 저장소 `main` 브랜치 `/ (root)`, 공개 저장소 https://github.com/blackpel82/seoul-ai-reality
+
 ```bash
 # 예시: Cloudflare Pages (wrangler)
 npx wrangler pages deploy app --project-name genrank-neighborhood
 ```
 
 배포 후 해 두면 좋은 것:
-1. `index.html`의 `canonical`·`og:url`·`og:image`·`twitter:image`와 `sitemap.xml`, `robots.txt`의 도메인(`https://blackpel82.github.io/seoul-ai-reality/`)을 실제 배포 도메인으로 바꿉니다. (현재는 예시 도메인이 들어가 있습니다.)
+1. `index.html`의 `canonical`·`og:url`·`og:image`·`twitter:image`와 `sitemap.xml`, `robots.txt`의 도메인은 이미 `https://blackpel82.github.io/seoul-ai-reality/`로 반영되어 있습니다. 다른 도메인으로 옮기면 `scripts/set_pages_url.py`로 한 번에 바꿀 수 있습니다.
 2. `og:image`는 `assets/og-card.svg`를 PNG(1200×630)로 내보내 `og-card.png`로 바꾸면 카카오톡·X 미리보기 호환성이 가장 좋습니다.
 3. 공모전 제출 시 제출 폼에 배포 URL과 GitHub 저장소 URL을 기재합니다.
 
