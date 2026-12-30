@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Pretendard, 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+  <rect width="1200" height="630" fill="#f3efe6"/>
+  <rect width="1200" height="96" fill="#0f2136"/>
+  <rect y="96" width="1200" height="6" fill="#d4452a"/>
+  <text x="60" y="62" font-size="30" font-weight="800" fill="#fff8ea">동네 현실 판독기</text>
+  <text x="1140" y="62" font-size="22" font-weight="600" fill="#9fb1c5" text-anchor="end">GENRANK.COM · 동네 및 주거 지역 · 2026-12-27 에디션</text>
+  <text x="60" y="240" font-size="92" font-weight="800" fill="#0f2136" letter-spacing="-3">AI가 밀어준 동네,</text>
+  <text x="60" y="352" font-size="92" font-weight="800" fill="#d4452a" letter-spacing="-3">진짜 살 만할까?</text>
+  <text x="60" y="420" font-size="30" font-weight="600" fill="#2c3a4d">AI 6곳이 추천한 서울 동네, 집값·치안·학군·교통으로 진짜 살 만한지 뒤집어 봅니다.</text>
+  <g font-weight="800" fill="#fff8ea">
+    <rect x="60" y="470" width="330" height="66" rx="33" fill="#0f2136"/>
+    <text x="86" y="514" font-size="27">AI 서울 1위 관악구</text>
+    <rect x="410" y="470" width="260" height="66" rx="33" fill="#d4452a"/>
+    <text x="436" y="514" font-size="27">학부모 기준 19위</text>
+    <rect x="690" y="470" width="330" height="66" rx="33" fill="#0a7a5c"/>
+    <text x="716" y="514" font-size="27">전세·가성비 1위 도봉구</text>
+  </g>
+  <text x="60" y="596" font-size="20" font-weight="600" fill="#64707f">출처: GenRank.com · 국토교통부 실거래가 · 경찰청 범죄통계 · 서울교육통계연보 · 서울교통공사</text>
+</svg>
