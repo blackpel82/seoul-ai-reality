@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://blackpel82.github.io/seoul-ai-reality/sitemap.xml
