@@ -1,6 +1,11 @@
 /* =====================================================================
-   동네 현실 판독기 — app.js
-   데이터: data/data.json (build_data.py 가 GenRank API 응답과 공공 통계로 생성)
+   동네 현실 판독기 v2 — app.js
+   데이터: data/data.json (GenRank API v2 응답 + 공공 통계 4종)
+   - 히어로 첫 화면 진단(누구랑·예산) → 맞춤 동네 3곳 + 체크리스트
+   - 실제 8주 히스토리 기반 측정 주 선택 + 주간 변동 리포트
+   - 이사·계약 전 3분 체크리스트 (localStorage 저장 · 텍스트 복사)
+   - 찜 최대 3곳 비교 바구니 · 1:1 맞대결 · 공유 URL(?mode=&gu=&cmp=)
+   - ?gu=구이름 / #gangdong 딥링크 + 동적 title·description
    ===================================================================== */
 (function () {
   "use strict";
@@ -30,16 +35,86 @@
     "serpapi/google-ai-overview": "Google AI Overviews",
     "serpapi/naver-ai-mode": "Naver AI Tab",
   };
+  const MODEL_TINY = {
+    "openai/gpt-6-luna": "GPT",
+    "serpapi/naver-ai-overview": "네이버<br>브리핑",
+    "anthropic/claude-haiku-5.5": "Claude",
+    "google/gemini-3.5-flash-lite": "Gemini",
+    "serpapi/google-ai-overview": "구글<br>개요",
+    "serpapi/naver-ai-mode": "네이버<br>탭",
+  };
+  const CHECK_META = {
+    price: { icon: "🏷️", title: "실거래가 비교" },
+    registry: { icon: "📄", title: "등기부등본 권리관계" },
+    gap: { icon: "💰", title: "갭·전세가율 계산" },
+    school: { icon: "🎒", title: "학군·통학 동선 실측" },
+    night: { icon: "🌙", title: "야간 귀가 치안 확인" },
+    station: { icon: "🚇", title: "지하철 도보 실측" },
+    cost: { icon: "🧾", title: "초기 자금 총액 계산" },
+    ai: { icon: "🤖", title: "AI 추천 교차 확인" },
+  };
+  const CHECK_ORDER = {
+    parent: ["school", "night", "price", "registry", "gap", "station", "cost", "ai"],
+    worker: ["station", "cost", "gap", "registry", "price", "night", "school", "ai"],
+    value: ["price", "gap", "registry", "cost", "station", "night", "school", "ai"],
+    safety: ["night", "price", "registry", "gap", "station", "school", "cost", "ai"],
+  };
+  const GU_HASH = {
+    강남구: "gangnam", 강동구: "gangdong", 강북구: "gangbuk", 강서구: "gangseo", 관악구: "gwanak",
+    광진구: "gwangjin", 구로구: "guro", 금천구: "geumcheon", 노원구: "nowon", 도봉구: "dobong",
+    동대문구: "dongdaemun", 동작구: "dongjak", 마포구: "mapo", 서대문구: "seodaemun", 서초구: "seocho",
+    성동구: "seongdong", 성북구: "seongbuk", 송파구: "songpa", 양천구: "yangcheon", 영등포구: "yeongdeungpo",
+    용산구: "yongsan", 은평구: "eunpyeong", 종로구: "jongno", 중구: "jung", 중랑구: "jungnang",
+  };
+  const HASH_TO_GU = Object.keys(GU_HASH).reduce((o, g) => { o[GU_HASH[g]] = g; return o; }, {});
+  const BUDGET = {
+    sale: { min: 5, max: 30, step: 0.5, def: 15, label: "매매", field: "saleEok", hint: "평균 매매가 기준" },
+    jeonse: { min: 3, max: 12, step: 0.5, def: 7, label: "전세", field: "jeonseEok", hint: "순수 전세 평균가 기준" },
+  };
+  const LS_KEY = {
+    cond: "genrank_v2_cond",
+    basket: "genrank_v2_basket",
+    checks: "genrank_v2_checks",
+    checklistGu: "genrank_v2_checklist_gu",
+    week: "genrank_v2_week",
+  };
+
+  /* ───────── localStorage 안전 래퍼 ───────── */
+  function lsGet(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw == null) return fallback;
+      const v = JSON.parse(raw);
+      return v == null ? fallback : v;
+    } catch (e) { return fallback; }
+  }
+  function lsSet(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* 저장 불가 환경 무시 */ }
+  }
 
   const state = {
     data: null,
-    mode: "ai",      // 'ai' | 'parent' | 'worker' | 'value' | 'safety'
+    mode: "ai",              // 'ai' | 'parent' | 'worker' | 'value' | 'safety' (순위 판독 탭)
+    persona: "parent",       // 히어로 진단 '누구랑 사나요?'
+    budgetType: "sale",      // 'sale' | 'jeonse'
+    budgets: { sale: 15, jeonse: 7 },
+    week: null,
+    latestWeek: null,
+    weeks: [],
+    tracked: [],
+    untracked: [],
+    totalEntities: 473,
+    weekCache: {},
     showAll: false,
     sortKey: "aiSeoulRank",
     sortDir: 1,
     drawer: null,
     duelA: "관악구",
     duelB: "강동구",
+    basket: [],
+    checklistGu: null,
+    pendingGu: null,
+    bound: false,
   };
 
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -49,13 +124,29 @@
   function esc(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
+  function fmtBudget(n) {
+    const v = Math.round(Number(n) * 10) / 10;
+    return Number.isInteger(v) ? String(v) : v.toFixed(1);
+  }
+  function clampBudget(type, v) {
+    const cfg = BUDGET[type] || BUDGET.sale;
+    const n = Number(v);
+    if (!isFinite(n)) return cfg.def;
+    const snapped = Math.round(n / cfg.step) * cfg.step;
+    return Math.min(cfg.max, Math.max(cfg.min, Math.round(snapped * 10) / 10));
+  }
+  function curBudget() { return state.budgets[state.budgetType]; }
+  function saveCond() {
+    lsSet(LS_KEY.cond, { persona: state.persona, budgetType: state.budgetType, budgets: state.budgets });
+  }
 
   function toast(msg) {
     const t = $("#toast");
+    if (!t) return;
     t.textContent = msg;
     t.classList.add("is-show");
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => t.classList.remove("is-show"), 2200);
+    toast._t = setTimeout(() => t.classList.remove("is-show"), 2400);
   }
 
   async function copyText(text, okMsg) {
@@ -85,12 +176,12 @@
   }
 
   /* ───────────────────────── 데이터 헬퍼 ───────────────────────── */
+  function guData(name) { return state.data ? state.data.gu[name] : null; }
   function personaResult(mode, gu) {
     const p = state.data.personas[mode];
     if (!p) return null;
     return p.results.find((r) => r.gu === gu) || null;
   }
-  function guData(name) { return state.data.gu[name]; }
   function modelMentions(g) {
     const out = {};
     state.data.modelPanel.forEach((m) => (out[m.modelId] = 0));
@@ -106,136 +197,726 @@
     const mm = modelMentions(g);
     return Object.values(mm).reduce((a, b) => a + b, 0);
   }
-  function modeLabel(mode) {
-    if (mode === "ai") return "AI 추천 그대로";
-    return state.data.personas[mode].label.replace(/^\S+\s/, "");
-  }
-  function personaEmojiLabel(mode) {
-    return state.data.personas[mode].label;
-  }
 
-  /* ───────────────────────── 인트로 / 메타 ───────────────────────── */
-  function fillMeta() {
+  function buildDerived() {
     const d = state.data;
-    $("#stat-entities").textContent = nf(d.meta.genrank.totalEntities);
-    $("#stat-questions").textContent = d.meta.genrank.questions;
-    $("#stat-models").textContent = d.meta.counts.models + "곳";
-    $("#issue-tag").textContent = "에디션 " + d.meta.genrank.weekStart + " · v" + d.meta.genrank.methodologyVersion;
+    const hist = d.gu[d.aiSeoulOrder[0]].history || [];
+    state.weeks = hist.map((h) => h.week).sort();
+    state.latestWeek = d.meta.genrank.weekStart;
+    if (!state.weeks.includes(state.latestWeek)) state.weeks.push(state.latestWeek);
+    state.totalEntities = d.meta.genrank.totalEntities;
+    state.tracked = Object.keys(d.gu)
+      .filter((g) => (d.gu[g].history || []).some((h) => h.rank != null))
+      .sort((a, b) => d.gu[a].aiSeoulRank - d.gu[b].aiSeoulRank);
+    state.untracked = d.aiSeoulOrder.filter((g) => !state.tracked.includes(g));
+    state.weekCache = {};
   }
 
-  /* ───────────────────────── 01 페르소나 바 ───────────────────────── */
+  function prevWeek(w) {
+    const i = state.weeks.indexOf(w);
+    return i > 0 ? state.weeks[i - 1] : null;
+  }
+  function histRank(gu, w) {
+    if (!w) return null;
+    const x = (state.data.gu[gu].history || []).find((h) => h.week === w);
+    return x && x.rank != null ? x.rank : null;
+  }
+
+  // 선택한 측정 주의 실제 순위 데이터만 계산 (없는 주는 지어내지 않음)
+  function weekInfo(w) {
+    if (state.weekCache[w]) return state.weekCache[w];
+    const isLatest = w === state.latestWeek;
+    const prevW = prevWeek(w);
+    const rows = [];
+    if (isLatest) {
+      state.data.aiSeoulOrder.forEach((gu) => {
+        const gr = state.data.gu[gu].genrank;
+        const prevRaw = gr.previousRank;
+        const prev = prevRaw != null && prevRaw <= state.totalEntities ? prevRaw : null;
+        const isNew = prevRaw != null && prevRaw > state.totalEntities;
+        rows.push({
+          gu, seoulRank: state.data.gu[gu].aiSeoulRank, natRank: gr.rank,
+          prev, delta: prev != null ? prev - gr.rank : null, isNew,
+          score: gr.score, isLatest: true,
+        });
+      });
+    } else {
+      const tracked = state.tracked
+        .map((gu) => ({ gu, r: histRank(gu, w) }))
+        .filter((o) => o.r != null)
+        .sort((a, b) => a.r - b.r);
+      tracked.forEach((o, i) => {
+        const prevR = prevW ? histRank(o.gu, prevW) : null;
+        rows.push({
+          gu: o.gu, seoulRank: i + 1, natRank: o.r, prev: prevR,
+          delta: prevR != null ? prevR - o.r : null, isNew: false, score: null, isLatest: false,
+        });
+      });
+    }
+    const info = { week: w, isLatest, prevWeek: prevW, rows };
+    state.weekCache[w] = info;
+    return info;
+  }
+
+  function moverGroups(rows) {
+    const withDelta = rows.filter((r) => r.delta != null && r.delta !== 0);
+    const group = (list, asc) => {
+      const by = new Map();
+      list.forEach((r) => { if (!by.has(r.delta)) by.set(r.delta, []); by.get(r.delta).push(r); });
+      return Array.from(by.entries())
+        .sort((a, b) => (asc ? a[0] - b[0] : b[0] - a[0]))
+        .map(([delta, items]) => ({ delta, items }));
+    };
+    return {
+      ups: group(withDelta.filter((r) => r.delta > 0), false),
+      downs: group(withDelta.filter((r) => r.delta < 0), true),
+    };
+  }
+
+  function deltaBadge(row) {
+    if (row.isNew) return '<span class="delta delta-new">신규 진입</span>';
+    if (row.delta == null) return '<span class="delta delta-flat">—</span>';
+    if (row.delta > 0) return `<span class="delta delta-up">▲${row.delta}</span>`;
+    if (row.delta < 0) return `<span class="delta delta-down">▼${-row.delta}</span>`;
+    return '<span class="delta delta-flat">유지</span>';
+  }
+
+  function heartBtn(gu, opts) {
+    opts = opts || {};
+    const on = state.basket.includes(gu);
+    const compact = !!opts.compact;
+    return `<button class="heart-btn ${compact ? "compact" : ""} ${on ? "is-on" : ""}" type="button" data-heart="${esc(gu)}" aria-pressed="${on}" aria-label="${esc(gu)} 찜하기 (최대 3곳)"><span class="h-ic" aria-hidden="true">${on ? "♥" : "♡"}</span>${compact ? "" : `<span class="h-tx">${on ? "찜함" : "찜"}</span>`}</button>`;
+  }
+
+  function refreshHearts() {
+    $$("[data-heart]").forEach((btn) => {
+      const gu = btn.dataset.heart;
+      const on = state.basket.includes(gu);
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      const ic = btn.querySelector(".h-ic");
+      if (ic) ic.textContent = on ? "♥" : "♡";
+      const tx = btn.querySelector(".h-tx");
+      if (tx) tx.textContent = on ? "찜함" : "찜";
+    });
+  }
+
+  /* ───────────────────────── 메타 / 스켈레톤 / 에러 ───────────────────────── */
+  const BASE_META = {};
+
+  function captureBaseMeta() {
+    BASE_META.title = document.title;
+    BASE_META.desc = $('meta[name="description"]') ? $('meta[name="description"]').content : "";
+    BASE_META.ogTitle = $('meta[property="og:title"]') ? $('meta[property="og:title"]').content : "";
+    BASE_META.ogDesc = $('meta[property="og:description"]') ? $('meta[property="og:description"]').content : "";
+    BASE_META.ogUrl = $('meta[property="og:url"]') ? $('meta[property="og:url"]').content : "";
+    BASE_META.canonical = $('link[rel="canonical"]') ? $('link[rel="canonical"]').href : location.href;
+  }
+  function setMeta(attr, key, val) {
+    const el = document.querySelector(`meta[${attr}="${key}"]`);
+    if (el) el.setAttribute("content", val);
+  }
+  function prodGuUrl(gu) {
+    const base = (BASE_META.canonical || location.href).split("?")[0].split("#")[0];
+    return base + "?gu=" + encodeURIComponent(gu);
+  }
+  function setGuMeta(gu) {
+    const g = guData(gu);
+    if (!g) return;
+    const r = g.reality;
+    const title = `${gu} 현실 성적표 — AI 서울 ${g.aiSeoulRank}위 vs 3.3㎡당 ${nf(r.price.perPyeong)}만원 | 동네 현실 판독기`;
+    const desc = `${gu}: AI 서울 ${g.aiSeoulRank}위(GenRank 전국 ${g.genrank.rank}위, ${state.latestWeek} 주) · 평균 매매 ${r.price.saleEok.toFixed(1)}억 · 3.3㎡당 ${nf(r.price.perPyeong)}만원 · 전세가율 ${r.price.jeonseRatio}% · 인구 10만 명당 범죄 ${nf(r.safety.crimePer100k)}건(서울 ${r.safety.rank}위) · 사설학원 ${nf(r.school.academies)}곳 · 지하철역 ${r.transit.stations}개. 공공 통계 4종으로 판독한 ${gu} 성적표와 이사·계약 전 체크리스트.`;
+    document.title = title;
+    setMeta("name", "description", desc);
+    setMeta("property", "og:title", title);
+    setMeta("property", "og:description", desc);
+    setMeta("property", "og:url", prodGuUrl(gu));
+    setMeta("name", "twitter:title", title);
+    setMeta("name", "twitter:description", desc);
+    const link = $('link[rel="canonical"]');
+    if (link) link.setAttribute("href", prodGuUrl(gu));
+  }
+  function resetMeta() {
+    if (!BASE_META.title) return;
+    document.title = BASE_META.title;
+    setMeta("name", "description", BASE_META.desc);
+    setMeta("property", "og:title", BASE_META.ogTitle);
+    setMeta("property", "og:description", BASE_META.ogDesc);
+    setMeta("property", "og:url", BASE_META.ogUrl);
+    setMeta("name", "twitter:title", BASE_META.ogTitle);
+    setMeta("name", "twitter:description", BASE_META.ogDesc);
+    const link = $('link[rel="canonical"]');
+    if (link) link.setAttribute("href", BASE_META.canonical);
+  }
+
+  const SK_CARD_RESULT = '<div class="sk-card" aria-hidden="true"><span class="sk" style="height:14px;width:34%"></span><span class="sk" style="height:26px;width:58%"></span><span class="sk" style="height:12px;width:92%"></span><span class="sk" style="height:48px;width:100%"></span><span class="sk" style="height:36px;width:70%"></span></div>';
+  const SK_CARD_MOVER = '<div class="sk-card" aria-hidden="true"><span class="sk" style="height:14px;width:40%"></span><span class="sk" style="height:28px;width:64%"></span><span class="sk" style="height:12px;width:80%"></span></div>';
+  const SK_CARD_ROW = '<div class="sk-card" aria-hidden="true"><span class="sk" style="height:12px;width:90%"></span></div>';
+
+  function renderSkeletons() {
+    const set = (id, html) => { const el = $(id); if (el) { el.innerHTML = html; el.setAttribute("aria-busy", "true"); } };
+    set("#result-summary", '<div class="sk-row"><span class="sk" style="height:30px;width:220px"></span><span class="sk" style="height:16px;width:60%"></span></div>');
+    set("#result-cards", SK_CARD_RESULT + SK_CARD_RESULT + SK_CARD_RESULT);
+    set("#movers-strip", SK_CARD_MOVER + SK_CARD_MOVER + SK_CARD_MOVER);
+    set("#weekly-list", SK_CARD_ROW + SK_CARD_ROW + SK_CARD_ROW + SK_CARD_ROW + SK_CARD_ROW);
+    set("#weekly-insight", '<div class="sk-row"><span class="sk" style="height:14px;width:40%"></span><span class="sk" style="height:60px;width:100%"></span><span class="sk" style="height:14px;width:80%"></span></div>');
+    set("#rank-list", SK_CARD_ROW + SK_CARD_ROW + SK_CARD_ROW + SK_CARD_ROW + SK_CARD_ROW);
+    const sc = $("#summary-card"); if (sc) sc.innerHTML = '<div class="sk-row"><span class="sk" style="height:14px;width:40%"></span><span class="sk" style="height:22px;width:70%"></span><span class="sk" style="height:120px;width:100%"></span></div>';
+    const ra = $("#result-actions"); if (ra) ra.innerHTML = "";
+  }
+  function hideBootError() {
+    const el = $("#boot-error");
+    if (el) el.hidden = true;
+    document.documentElement.dataset.ready = "";
+  }
+  function showBootError() {
+    const el = $("#boot-error");
+    if (el) el.hidden = false;
+    document.documentElement.dataset.ready = "error";
+    ["#result-summary", "#result-cards", "#movers-strip", "#weekly-list", "#rank-list", "#weekly-insight"].forEach((id) => {
+      const x = $(id); if (x) x.setAttribute("aria-busy", "false");
+    });
+  }
+
+  /* ───────────────────────── URL / 저장 상태 ───────────────────────── */
+  function buildShareUrl(opts) {
+    opts = opts || {};
+    const base = location.origin + location.pathname;
+    const p = new URLSearchParams();
+    const gu = opts.gu !== undefined ? opts.gu : state.drawer;
+    if (gu) p.set("gu", gu);
+    if (state.mode !== "ai") p.set("mode", state.mode);
+    if (state.basket.length) p.set("cmp", state.basket.join(","));
+    if (state.duelA !== "관악구" || state.duelB !== "강동구") { p.set("a", state.duelA); p.set("b", state.duelB); }
+    const q = p.toString();
+    return base + (q ? "?" + q : "");
+  }
+  function shareUrl() { return buildShareUrl({ gu: null }); }
+  function updateUrl() {
+    if (!state.data) return;
+    try { history.replaceState(null, "", buildShareUrl()); } catch (e) { /* ignore */ }
+  }
+
+  function initStateFromStorageAndUrl() {
+    const saved = lsGet(LS_KEY.cond, null);
+    if (saved && typeof saved === "object") {
+      if (state.data.personas[saved.persona]) state.persona = saved.persona;
+      if (saved.budgetType === "sale" || saved.budgetType === "jeonse") state.budgetType = saved.budgetType;
+      if (saved.budgets && typeof saved.budgets === "object") {
+        ["sale", "jeonse"].forEach((t) => {
+          if (saved.budgets[t] != null) state.budgets[t] = clampBudget(t, saved.budgets[t]);
+        });
+      }
+    }
+    const params = new URLSearchParams(location.search);
+    const m = params.get("mode");
+    if (m === "ai") state.mode = "ai";
+    else if (m && state.data.personas[m]) { state.mode = m; state.persona = m; }
+
+    const sw = lsGet(LS_KEY.week, null);
+    state.week = sw && state.weeks.includes(sw) ? sw : state.latestWeek;
+
+    const cmp = params.get("cmp");
+    if (cmp) {
+      const list = cmp.split(",").map((s) => s.trim())
+        .filter((g, i, arr) => guData(g) && arr.indexOf(g) === i).slice(0, 3);
+      if (list.length) state.basket = list;
+    } else {
+      const sb = lsGet(LS_KEY.basket, []);
+      if (Array.isArray(sb)) {
+        state.basket = sb.filter((g, i, arr) => guData(g) && arr.indexOf(g) === i).slice(0, 3);
+      }
+    }
+
+    const a = params.get("a"), b = params.get("b");
+    if (a && guData(a)) state.duelA = a;
+    if (b && guData(b)) state.duelB = b;
+    if (!a && !b && state.basket.length >= 2) { state.duelA = state.basket[0]; state.duelB = state.basket[1]; }
+
+    const cg = lsGet(LS_KEY.checklistGu, null);
+    if (cg && guData(cg)) state.checklistGu = cg;
+
+    let guParam = params.get("gu");
+    if (guParam) { try { guParam = decodeURIComponent(guParam); } catch (e) { /* ignore */ } }
+    if (!guParam || !guData(guParam)) {
+      let h = (location.hash || "").replace(/^#/, "");
+      try { h = decodeURIComponent(h); } catch (e) { /* ignore */ }
+      if (h) {
+        if (guData(h)) guParam = h;
+        else if (HASH_TO_GU[h]) guParam = HASH_TO_GU[h];
+      }
+    }
+    state.pendingGu = guParam && guData(guParam) ? guParam : null;
+  }
+
+  /* ───────────────────────── 히어로 진단 ───────────────────────── */
+  function renderDiag() {
+    if (!state.data) return;
+    const p = state.data.personas[state.persona];
+    $$("#diag-persona .p-chip").forEach((b) => b.setAttribute("aria-pressed", b.dataset.persona === state.persona ? "true" : "false"));
+    const desc = $("#diag-persona-desc");
+    if (desc) desc.textContent = p ? p.desc : "";
+    $$(".seg-btn").forEach((b) => b.setAttribute("aria-pressed", b.dataset.ptype === state.budgetType ? "true" : "false"));
+    const cfg = BUDGET[state.budgetType];
+    const range = $("#budget-range");
+    range.min = cfg.min; range.max = cfg.max; range.step = cfg.step;
+    range.value = curBudget();
+    range.setAttribute("aria-valuetext", `${cfg.label} 예산 ${fmtBudget(curBudget())}억 이하`);
+    const out = $("#budget-out");
+    out.textContent = `${cfg.label} ${fmtBudget(curBudget())}억 이하`;
+    const hint = $("#diag-budget-hint");
+    if (hint) hint.textContent = cfg.hint;
+  }
+
+  function budgetView() {
+    const p = state.data.personas[state.persona];
+    const cfg = BUDGET[state.budgetType];
+    const b = curBudget();
+    const within = [], outside = [];
+    p.results.forEach((r) => {
+      const price = guData(r.gu).reality.price[cfg.field];
+      if (price <= b + 1e-9) within.push(r); else outside.push({ r, price });
+    });
+    outside.sort((a, b2) => a.price - b2.price);
+    return { persona: p, cfg, budget: b, within, outside, cheapestOutside: outside[0] || null };
+  }
+  function widenBudget(price) {
+    const cfg = BUDGET[state.budgetType];
+    return clampBudget(state.budgetType, Math.ceil(price / cfg.step - 1e-9) * cfg.step);
+  }
+
+  function emptyStateHtml(view) {
+    const co = view.cheapestOutside;
+    const cfg = view.cfg;
+    if (!co) {
+      return `<div class="empty-state"><div class="es-ic" aria-hidden="true">🏠</div><h3>조건에 맞는 동네가 없어요</h3><p>예산을 넓히거나 조건을 초기화해 보세요.</p><div class="es-actions"><button class="btn btn-primary" type="button" data-empty-act="reset">조건 초기화</button></div></div>`;
+    }
+    const newB = widenBudget(co.price);
+    const add = Math.round((newB - view.budget) * 10) / 10;
+    return `<div class="empty-state" id="result-empty">
+      <div class="es-ic" aria-hidden="true">🏠</div>
+      <h3>이 예산 안에는 맞는 동네가 없어요</h3>
+      <p>예산을 조금 넓히면 <b>${esc(co.r.gu)}</b>(평균 ${cfg.label}가 ${co.price.toFixed(1)}억)부터 들어와요. 지금 예산 ${fmtBudget(view.budget)}억 → <b>${fmtBudget(newB)}억</b>으로 넓혀 보세요.</p>
+      <div class="es-actions">
+        <button class="btn btn-primary" type="button" data-empty-act="widen">예산 넓히기 (+${fmtBudget(add)}억)</button>
+        <button class="btn btn-ghost" type="button" data-empty-act="reset">조건 초기화</button>
+      </div>
+    </div>`;
+  }
+
+  const METRIC_KEYS = {
+    price: "집값", jeonse: "전세", ratio: "전세가율", safety: "치안", school: "학군", transit: "교통",
+  };
+  function realityRanks(g) {
+    const m = g.reality;
+    return { price: m.price.cheapRank, jeonse: m.price.jeonseRank, ratio: m.price.ratioRank, safety: m.safety.rank, school: m.school.rank, transit: m.transit.rank };
+  }
+
+  function resultCardHtml(r, idx, view) {
+    const gu = r.gu;
+    const g = guData(gu);
+    const m = g.reality;
+    const p = view.persona;
+    const gr = g.genrank;
+    const prev = gr.previousRank != null && gr.previousRank <= state.totalEntities ? gr.previousRank : null;
+    const isNew = gr.previousRank != null && gr.previousRank > state.totalEntities;
+    const dlt = prev != null ? prev - gr.rank : null;
+    let dHtml;
+    if (isNew) dHtml = '<span class="delta delta-new">신규 진입</span>';
+    else if (dlt == null) dHtml = '<span class="delta delta-flat">—</span>';
+    else if (dlt > 0) dHtml = `<span class="delta delta-up">▲${dlt}</span>`;
+    else if (dlt < 0) dHtml = `<span class="delta delta-down">▼${-dlt}</span>`;
+    else dHtml = '<span class="delta delta-flat">유지</span>';
+
+    const diff = g.aiSeoulRank - r.rank;
+    const diffTxt = diff > 0 ? `현실에서 ▲${diff}계단` : diff < 0 ? `현실에서 ▼${-diff}계단` : "같은 순위";
+    const rr = realityRanks(g);
+    const keys = Object.keys(p.weights).sort((a, b) => rr[a] - rr[b]);
+    const best = keys[0], worst = keys[keys.length - 1];
+    const metrics = [
+      ["평균 매매", `${m.price.saleEok.toFixed(1)}억`],
+      ["3.3㎡당", `${nf(m.price.perPyeong)}만`],
+      ["전세", `${m.price.jeonseEok.toFixed(1)}억`],
+      ["전세가율", `${m.price.jeonseRatio}%`],
+      ["범죄/10만", `${nf(m.safety.crimePer100k)}건`],
+      ["사설학원", `${nf(m.school.academies)}곳`],
+      ["지하철역", `${m.transit.stations}개`],
+    ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+
+    return `<article class="res-card ${idx === 0 ? "is-first" : ""}" data-gu="${esc(gu)}">
+      <div class="rc-top">
+        <span class="rc-rank">추천 ${idx + 1}순위</span>
+        <span class="rc-score"><b>${r.score.toFixed(1)}</b>점 <small>${esc(p.short)} 기준 · 서울 ${r.rank}위</small></span>
+      </div>
+      <div class="rc-title">
+        <h3><button class="gu-open" type="button" data-gu="${esc(gu)}">${esc(gu)}</button></h3>
+        <span class="wk-badge">${state.latestWeek} 주</span>
+        ${dHtml}
+      </div>
+      <p class="rc-ai">AI 서울 <b>${g.aiSeoulRank}위</b> → 현실 <b>${r.rank}위</b> (${diffTxt}) · <a class="gr-link" href="${esc(gr.url)}" target="_blank" rel="noopener">GenRank 원문 ↗</a></p>
+      <dl class="rc-metrics">${metrics}</dl>
+      <p class="rc-why"><b>강점</b> ${METRIC_KEYS[best]} 서울 ${rr[best]}위 · <b>주의</b> ${METRIC_KEYS[worst]} 서울 ${rr[worst]}위 — 가중치 ${p.weights[best]}% / ${p.weights[worst]}%</p>
+      <div class="rc-actions">
+        <button class="btn btn-primary btn-sm" type="button" data-r-act="check" data-gu="${esc(gu)}">체크리스트 만들기</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-r-act="open" data-gu="${esc(gu)}">성적표</button>
+        ${heartBtn(gu)}
+      </div>
+    </article>`;
+  }
+
+  function renderResult() {
+    if (!state.data) return;
+    const view = budgetView();
+    const p = view.persona;
+    const cfg = view.cfg;
+    const sum = $("#result-summary"), cardsEl = $("#result-cards"), actionsEl = $("#result-actions");
+    sum.setAttribute("aria-busy", "false");
+    cardsEl.setAttribute("aria-busy", "false");
+    sum.innerHTML = `<div class="result-cond">
+        <span class="rc-pill">${esc(p.label)}</span>
+        <span class="rc-pill">${cfg.label} 예산 ${fmtBudget(view.budget)}억 이하</span>
+        <span class="rc-pill ${view.within.length ? "rc-ok" : "rc-empty"}">예산 안 ${view.within.length}곳 / 25곳</span>
+      </div>` + (view.within.length
+      ? `<p class="result-lead">예산 ${fmtBudget(view.budget)}억 이하에서 <b>${esc(p.short)} 기준</b> 상위 ${Math.min(3, view.within.length)}곳을 골랐습니다. 카드의 <b>체크리스트 만들기</b>를 누르면 실제 수치가 들어간 계약 전 점검표가 바로 열립니다.</p>`
+      : "");
+    if (!view.within.length) {
+      cardsEl.innerHTML = emptyStateHtml(view);
+      actionsEl.innerHTML = "";
+      return;
+    }
+    cardsEl.innerHTML = view.within.slice(0, 3).map((r, i) => resultCardHtml(r, i, view)).join("");
+    actionsEl.innerHTML = `<button class="btn btn-ghost" type="button" data-r-act="all">${esc(p.short)} 기준 25개 구 전체 순위 보기 ↓</button><span class="ra-note">조건·찜·체크리스트는 이 브라우저에만 저장됩니다.</span>`;
+  }
+
+  /* ───────────────────────── 주간 변동 리포트 ───────────────────────── */
+  function weekOptionLabel(w) {
+    if (w === state.latestWeek) return `${w} 주 (최신)`;
+    return w === state.weeks[0] ? `${w} 주 (8주 전)` : `${w} 주`;
+  }
+  function buildWeekSelects() {
+    const opts = state.weeks.slice().reverse().map((w) => `<option value="${w}">${esc(weekOptionLabel(w))}</option>`).join("");
+    $$(".js-week-select").forEach((sel) => { sel.innerHTML = opts; sel.value = state.week; });
+  }
+  function syncWeekSelects() {
+    $$(".js-week-select").forEach((sel) => {
+      if (sel.id === "week-select-1") {
+        // 순위 판독 탭이 'AI 추천 그대로'일 때만 측정 주를 바꿀 수 있음(현실 순위는 최신 공표 통계 고정)
+        const isAi = state.mode === "ai";
+        sel.value = isAi ? state.week : state.latestWeek;
+        sel.disabled = !isAi;
+        sel.title = isAi ? "AI 순위 측정 주 선택" : "현실 기준 순위는 최신 공표 통계 기준이라 측정 주와 무관합니다";
+      } else {
+        sel.value = state.week;
+      }
+    });
+  }
+
+  function moverCardHtml(g, pos) {
+    const list = g.items.map((r) => {
+      const gr = guData(r.gu).genrank;
+      return `<li><button class="gu-open" type="button" data-gu="${esc(r.gu)}">${esc(r.gu)}</button><span class="ml-rank">전국 ${r.prev}위 → <b>${r.natRank}위</b></span> <a class="gr-link" href="${esc(gr.url)}" target="_blank" rel="noopener">원문 ↗</a></li>`;
+    }).join("");
+    return `<article class="mover-card up">
+      <div class="mc-head"><span class="mc-pos">${pos}</span><span class="mc-delta">▲${g.delta}</span><span class="wk-badge">${state.week} 주</span></div>
+      <ul class="mc-list">${list}</ul>
+    </article>`;
+  }
+
+  function renderWeekly() {
+    if (!state.data) return;
+    syncWeekSelects();
+    const info = weekInfo(state.week);
+    const p = state.data.personas[state.persona];
+    const groups = moverGroups(info.rows);
+    const topUps = groups.ups.slice(0, 3);
+
+    // 제목
+    const mTitle = $("#movers-title"), mSub = $("#movers-sub");
+    mTitle.childNodes[0].nodeValue = (info.isLatest ? "이번 주 AI 추천 변동 Top 3 " : `${state.week} 주 AI 추천 변동 Top 3 `);
+    mSub.textContent = info.prevWeek ? `전주(${info.prevWeek}) 대비 · GenRank 전국 순위` : "";
+
+    // 변동 Top 3 스트립
+    const strip = $("#movers-strip");
+    strip.setAttribute("aria-busy", "false");
+    if (!info.prevWeek) {
+      strip.innerHTML = `<div class="movers-empty">첫 측정 주(${state.week})라 직전 주 순위가 없어 변동(▲/▼)을 계산하지 않았어요. 다음 주부터 이 자리에 상승 Top 3가 표시됩니다.</div>`;
+    } else if (!topUps.length) {
+      strip.innerHTML = `<div class="movers-empty">${state.week} 주에는 전주 대비 상승한 구가 없습니다.</div>`;
+    } else {
+      strip.innerHTML = topUps.map((g, i) => moverCardHtml(g, i + 1)).join("");
+    }
+
+    // 전체 변동 리스트 — 변동이 큰 순(신규 진입 → |변동| 큰 순 → 전국 순위)
+    const listEl = $("#weekly-list");
+    listEl.setAttribute("aria-busy", "false");
+    const meta = $("#weekly-meta");
+    meta.textContent = info.isLatest ? `${state.week} 주 · 25개 구 전체 · 변동 큰 순` : `${state.week} 주 · 8주 추적 ${info.rows.length}개 구 · 변동 큰 순`;
+    const sortedRows = info.rows.slice().sort((a, b) => {
+      const ka = a.isNew ? 100000 : (a.delta == null ? -1 : Math.abs(a.delta));
+      const kb = b.isNew ? 100000 : (b.delta == null ? -1 : Math.abs(b.delta));
+      return kb - ka || a.natRank - b.natRank;
+    });
+    listEl.innerHTML = sortedRows.map((r) => {
+      const g = guData(r.gu);
+      const pr = personaResult(state.persona, r.gu);
+      const rankTxt = r.isLatest
+        ? `전국 ${r.prev != null ? r.prev + "위 → " : ""}<b>${r.natRank}위</b>`
+        : `전국 ${r.prev != null ? r.prev + "위 → " : ""}<b>${r.natRank}위</b>`;
+      return `<div class="wl-row" data-gu="${esc(r.gu)}">
+        <div class="wl-gu"><button class="gu-open" type="button" data-gu="${esc(r.gu)}">${esc(r.gu)}</button>${r.isNew ? '<span class="delta delta-new">전주 순위권 밖</span>' : deltaBadge(r)}</div>
+        <span class="wl-rank">${rankTxt}</span>
+        <span class="wl-real">내 기준 <b>${pr ? pr.rank + "위" : "—"}</b></span>
+        <a class="gr-link" href="${esc(g.genrank.url)}" target="_blank" rel="noopener">원문 ↗</a>
+      </div>`;
+    }).join("");
+
+    // 데이터 범위 안내 (정직 표기)
+    const note = $("#weekly-note");
+    if (info.isLatest) {
+      note.innerHTML = `<b>읽는 법</b> · ${state.week} 최신 주는 25개 구 전체의 전국 순위와 전주 순위(<code>previous_rank</code>)가 GenRank 원본에 있습니다. 전주 순위가 ${state.totalEntities + 1}(전체 ${state.totalEntities}개 지역 밖)이면 변동 수치 대신 <b>신규 진입</b>으로 표시합니다. 8주 히스토리(2026-11-08~)는 추적 대상 ${state.tracked.length}개 구만 제공되어, 과거 주를 고르면 그 ${state.tracked.length}개 구만 표시합니다.`;
+    } else {
+      note.innerHTML = `<b>데이터 범위</b> · ${state.week} 주는 GenRank 8주 히스토리 추적 대상 <b>${state.tracked.length}개 구</b>의 전국 순위만 원본에 있습니다. 추적 대상이 아닌 ${state.untracked.length}개 구(${state.untracked.join("·")})는 이 주 순위 데이터가 없어 표시하지 않았습니다.${info.prevWeek ? "" : " 첫 측정 주라 직전 주 순위가 없어 변동(▲/▼)은 비워 두었습니다."}`;
+    }
+
+    // 요약 카드
+    const rowsWithDelta = info.rows.filter((r) => r.delta != null);
+    const nUp = rowsWithDelta.filter((r) => r.delta > 0).length;
+    const nDown = rowsWithDelta.filter((r) => r.delta < 0).length;
+    const nFlat = rowsWithDelta.filter((r) => r.delta === 0).length;
+    const nNew = info.rows.filter((r) => r.isNew).length;
+    const top1 = info.rows[0];
+    const topUp = groups.ups[0], topDown = groups.downs[0];
+    const myTop = state.data.personas[state.persona].results[0];
+    const myTopG = guData(myTop.gu);
+    const pct = state.data.personas[state.persona];
+    const upTxt = topUp ? topUp.items.map((r) => `${r.gu} ▲${topUp.delta}`).join(" · ") : "—";
+    const downTxt = topDown ? topDown.items.map((r) => `${r.gu} ▼${-topDown.delta}`).join(" · ") : "—";
+    let items = "";
+    if (info.prevWeek) {
+      items += `<li><span class="wi-tag up">상승</span><span>${esc(upTxt)}</span></li>`;
+      items += `<li><span class="wi-tag down">하락</span><span>${esc(downTxt)}</span></li>`;
+      items += `<li><span class="wi-tag">흐름</span><span>상승 <b>${nUp}</b>곳 · 하락 <b>${nDown}</b>곳 · 유지 <b>${nFlat}</b>곳${nNew ? ` · 신규 진입 <b>${nNew}</b>곳` : ""}</span></li>`;
+    } else {
+      items += `<li><span class="wi-tag">첫 주</span><span>${state.week}는 첫 측정 주라 전주 비교가 없습니다.</span></li>`;
+    }
+    if (top1) {
+      items += `<li><span class="wi-tag">AI 1위</span><span><b>${esc(top1.gu)}</b> 전국 ${top1.natRank}위${top1.score != null ? ` · ${top1.score}점` : ""}${info.isLatest ? "" : " (서울 추적 구 중)"}</span></li>`;
+    }
+    items += `<li><span class="wi-tag mine">내 조건 1위</span><span><b>${esc(myTop.gu)}</b> — ${esc(pct.short)} 현실 ${myTop.rank}위(${myTop.score.toFixed(1)}점) · AI 서울 ${myTopG.aiSeoulRank}위</span></li>`;
+    const wi = $("#weekly-insight");
+    wi.innerHTML = `<p class="wi-kicker">주간 리포트 요약</p>
+      <h3>${state.week} 주${info.isLatest ? " · 최신 에디션" : " · 히스토리"}</h3>
+      <ul class="wi-list">${items}</ul>
+      <p class="wi-foot">출처: GenRank.com 8주 히스토리(전국 473개 지역 중 순위) · ${info.isLatest ? "전주 순위는 previous_rank 기준" : "추적 " + state.tracked.length + "개 구 기준"}. 내 조건(${esc(p.label)})은 최신 공표 공공 통계 기준이라 측정 주와 무관합니다.</p>`;
+
+    // 히어로 한 줄 (항상 최신 주 기준)
+    const hwl = $("#hero-week-line");
+    if (hwl) {
+      const li = weekInfo(state.latestWeek);
+      const lg = moverGroups(li.rows);
+      const u = lg.ups[0], d = lg.downs[0];
+      const newNames = li.rows.filter((r) => r.isNew).map((r) => r.gu);
+      hwl.innerHTML = u
+        ? `${state.latestWeek} 주 변동 — 최다 상승 <b>${esc(u.items.map((r) => r.gu).join("·"))}</b> <span class="hwl-delta">▲${u.delta}</span> (전국 ${u.items[0].prev}→${u.items[0].natRank}위)${newNames.length ? ` · 신규 진입 ${esc(newNames.join("·"))}` : ""} · 하락 ${esc(d.items.map((r) => r.gu).join("·"))} ▼${-d.delta}`
+        : `${state.latestWeek} 주 변동 데이터를 불러오지 못했어요.`;
+    }
+  }
+
+  function setWeek(w) {
+    if (!state.data || !state.weeks.includes(w)) return;
+    state.week = w;
+    lsSet(LS_KEY.week, w);
+    syncWeekSelects();
+    renderWeekly();
+    if (state.mode === "ai") {
+      state.showAll = false;
+      renderRanking({ animate: false });
+      renderSummary();
+    }
+  }
+
+  /* ───────────────────────── 03 순위 판독 (페르소나 바 + 랭킹 + 요약) ───────────────────────── */
   function renderPersonaBar() {
     const d = state.data;
     const el = $("#persona-bar");
     const items = [
-      `<button class="persona-btn persona-ai" role="tab" data-mode="ai" aria-selected="false"><strong>AI 추천 그대로</strong><small>GenRank 순위 · 473개 지역 중</small></button>`,
-    ].concat(
-      PERSONA_ORDER.map((pid) => {
-        const p = d.personas[pid];
-        const w = Object.values(p.weights).join(" · ");
-        return `<button class="persona-btn" role="tab" data-mode="${pid}" aria-selected="false"><strong>${esc(p.label)}</strong><small>${esc(p.desc.split(" · ").map((x) => x.replace(/%/g, "")).join(" · "))}</small></button>`;
-      })
-    );
+      `<button class="persona-btn persona-ai" role="tab" data-mode="ai" aria-selected="false"><strong>AI 추천 그대로</strong><small>GenRank 순위 · 선택한 측정 주</small></button>`,
+    ].concat(PERSONA_ORDER.map((pid) => {
+      const p = d.personas[pid];
+      return `<button class="persona-btn" role="tab" data-mode="${pid}" aria-selected="false"><strong>${esc(p.label)}</strong><small>${esc(p.desc.split(" · ").map((x) => x.replace(/%/g, "")).join(" · "))}</small></button>`;
+    }));
     el.innerHTML = items.join("");
-    el.addEventListener("click", (e) => {
-      const btn = e.target.closest(".persona-btn");
-      if (!btn) return;
-      setMode(btn.dataset.mode);
+  }
+  function syncPersonaBar() {
+    $$("#persona-bar .persona-btn").forEach((b) => {
+      const on = b.dataset.mode === state.mode;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
     });
   }
 
   function setMode(mode) {
-    if (!state.data.personas[mode] && mode !== "ai") return;
+    if (!state.data) return;
+    if (mode !== "ai" && !state.data.personas[mode]) return;
     state.mode = mode;
-    $$("#persona-bar .persona-btn").forEach((b) => {
-      const on = b.dataset.mode === mode;
-      b.classList.toggle("is-active", on);
-      b.setAttribute("aria-selected", on ? "true" : "false");
-    });
+    if (mode !== "ai") {
+      state.persona = mode;
+      saveCond();
+      renderDiag();
+      renderResult();
+      renderWeekly();
+      renderChecklist();
+    }
+    syncPersonaBar();
+    state.showAll = false;
+    syncWeekSelects();
     renderRanking({ animate: true });
     renderSummary();
     renderDuel();
     updateUrl();
   }
 
-  /* ───────────────────────── 01 랭킹 리스트 ───────────────────────── */
-  function rowHtml(guName, mode, animateIn) {
-    const g = guData(guName);
-    const isPersona = mode !== "ai";
-    const res = isPersona ? personaResult(mode, guName) : null;
-    const pos = isPersona ? res.rank : g.aiSeoulRank;
-    const score = isPersona ? res.score : g.genrank.score;
-    const barW = isPersona ? Math.max(4, res.score) : Math.max(4, (g.genrank.score / 94.09) * 100);
-    const r = g.reality;
-    const chips = [
-      `<span class="chip">평당 ${nf(r.price.perPyeong)}만</span>`,
-      `<span class="chip">범죄 ${nf(r.safety.crimePer100k)}건</span>`,
-      `<span class="chip">학원 ${nf(r.school.academies)}</span>`,
-      `<span class="chip">역 ${r.transit.stations}</span>`,
-    ].join("");
-
-    let badges = "";
-    let sub = "";
-    let cap = isPersona ? mode === "ai" ? "" : "현실" : "AI";
-    let scoreCap = isPersona ? "점수" : "GenRank";
-
-    if (!isPersona) {
-      const prev = g.genrank.previousRank;
-      const dlt = prev ? prev - g.genrank.rank : 0;
-      const dltTxt = dlt > 0 ? `전주보다 ▲${dlt}` : dlt < 0 ? `전주보다 ▼${-dlt}` : "전주와 동일";
-      badges = g.aiSeoulRank <= 3 ? `<span class="badge badge-ai">AI 픽 TOP 3</span>` : "";
-      sub = `전국 ${g.genrank.rank}위 · GenRank ${g.genrank.score} · ${dltTxt} · 4주 언급 ${totalMentions(g)}회`;
-    } else {
-      const ch = res.change;
-      const dCls = ch > 0 ? "delta-up" : ch < 0 ? "delta-down" : "delta-flat";
-      const dTxt = ch > 0 ? `▲ +${ch}위` : ch < 0 ? `▼ ${ch}위` : "— 0위";
-      badges = `<span class="delta ${dCls}">${dTxt}</span>`;
-      if (g.aiSeoulRank <= 5 && res.rank >= 10) badges += `<span class="badge badge-bubble">AI 거품 주의</span>`;
-      else if (res.rank - g.aiSeoulRank >= 8) badges += `<span class="badge badge-bubble">AI 거품 주의</span>`;
-      if (g.aiSeoulRank >= 10 && res.rank <= 6) badges += `<span class="badge badge-gem">숨은 알짜</span>`;
-      else if (g.aiSeoulRank - res.rank >= 8) badges += `<span class="badge badge-gem">숨은 알짜</span>`;
-      sub = `AI 서울 ${g.aiSeoulRank}위(전국 ${g.genrank.rank}위·${g.genrank.score}점) → <b>현실 ${res.rank}위</b> · 4주 언급 ${totalMentions(g)}회`;
+  function setPersona(id) {
+    if (!state.data || !state.data.personas[id]) return;
+    state.persona = id;
+    saveCond();
+    if (state.mode !== "ai" && state.mode !== id) state.mode = id;
+    renderDiag();
+    renderResult();
+    renderWeekly();
+    renderChecklist();
+    if (state.mode !== "ai") {
+      syncPersonaBar();
+      syncWeekSelects();
+      renderRanking({ animate: true });
+      renderSummary();
+      renderDuel();
     }
-
-    return `
-      <article class="rank-row ${isPersona ? "is-persona" : ""} ${pos <= 3 ? "is-top" : ""}" data-gu="${esc(guName)}" tabindex="0" role="button" aria-label="${esc(guName)} 현실 성적표 열기">
-        <div class="rank-pos"><span class="rank-num">${pos}</span><span class="rank-cap">${cap === "AI" ? "AI 서울" : "현실 순위"}</span></div>
-        <div class="rank-main">
-          <div class="rank-title"><h3>${esc(guName)}</h3>${badges}</div>
-          <div class="rank-sub">${sub}</div>
-          <div class="rank-metrics">${chips}</div>
-          <div class="rank-bar"><span style="width:${barW.toFixed(1)}%"></span></div>
-        </div>
-        <div class="rank-score"><strong>${isPersona ? score.toFixed(1) : score.toFixed(1)}</strong><small>${scoreCap}</small></div>
-      </article>`;
+    updateUrl();
   }
 
-  function rankingOrder() {
-    if (state.mode === "ai") return state.data.aiSeoulOrder;
-    return state.data.personas[state.mode].results.map((r) => r.gu);
+  function setBudgetType(t) {
+    if (!BUDGET[t] || t === state.budgetType) return;
+    state.budgetType = t;
+    saveCond();
+    renderDiag();
+    renderResult();
+    renderChecklist();
+  }
+
+  function setBudget(v) {
+    state.budgets[state.budgetType] = clampBudget(state.budgetType, v);
+    saveCond();
+    renderDiag();
+    renderResult();
+    renderChecklist();
+  }
+
+  function aiRowHtml(r) {
+    const gu = r.gu;
+    const g = guData(gu);
+    const m = g.reality;
+    const chips = [
+      `<span class="chip">평당 ${nf(m.price.perPyeong)}만</span>`,
+      `<span class="chip">범죄 ${nf(m.safety.crimePer100k)}건</span>`,
+      `<span class="chip">학원 ${nf(m.school.academies)}</span>`,
+      `<span class="chip">역 ${m.transit.stations}</span>`,
+    ].join("");
+    const topN = r.isLatest ? 3 : 3;
+    const badge = (r.isLatest && g.aiSeoulRank <= topN) ? '<span class="badge badge-ai">AI 픽 TOP 3</span>' : "";
+    const sub = r.isLatest
+      ? `전국 ${r.natRank}위 · GenRank ${r.score.toFixed(1)}점 · 4주 언급 ${totalMentions(g)}회`
+      : `전국 ${r.natRank}위 · 8주 히스토리${r.prev == null ? " · 전주 데이터 없음" : ""}`;
+    const scoreMain = r.isLatest ? r.score.toFixed(1) : r.natRank;
+    const scoreCap = r.isLatest ? "GenRank" : "전국 순위";
+    const maxSeoul = r.isLatest ? 25 : Math.max(1, weekInfo(state.week).rows.length);
+    const barW = r.isLatest ? Math.max(4, (r.score / 94.09) * 100) : Math.max(6, ((maxSeoul - r.seoulRank + 1) / maxSeoul) * 100);
+    return `<article class="rank-row ${r.seoulRank <= 3 ? "is-top" : ""}" data-gu="${esc(gu)}">
+      <div class="rank-pos"><span class="rank-num">${r.seoulRank}</span><span class="rank-cap">${r.isLatest ? "AI 서울" : "추적 구 중"}</span></div>
+      <div class="rank-main">
+        <div class="rank-title">
+          <h3><button class="gu-open" type="button" data-gu="${esc(gu)}">${esc(gu)}</button></h3>
+          <span class="wk-badge">${state.week} 주</span>${deltaBadge(r)}${badge}
+          <a class="gr-link" href="${esc(g.genrank.url)}" target="_blank" rel="noopener">GenRank 원문 ↗</a>
+        </div>
+        <div class="rank-sub">${sub}</div>
+        <div class="rank-metrics">${chips}</div>
+        <div class="rank-bar"><span style="width:${barW.toFixed(1)}%"></span></div>
+      </div>
+      <div class="rank-side">
+        <div class="rank-score"><strong>${scoreMain}</strong><small>${scoreCap}</small></div>
+        ${heartBtn(gu, { compact: true })}
+      </div>
+    </article>`;
+  }
+
+  function personaRowHtml(gu, mode) {
+    const g = guData(gu);
+    const m = g.reality;
+    const res = personaResult(mode, gu);
+    const gr = g.genrank;
+    const chips = [
+      `<span class="chip">평당 ${nf(m.price.perPyeong)}만</span>`,
+      `<span class="chip">범죄 ${nf(m.safety.crimePer100k)}건</span>`,
+      `<span class="chip">학원 ${nf(m.school.academies)}</span>`,
+      `<span class="chip">역 ${m.transit.stations}</span>`,
+    ].join("");
+    const ch = res.change;
+    const dCls = ch > 0 ? "delta-up" : ch < 0 ? "delta-down" : "delta-flat";
+    const dTxt = ch > 0 ? `▲ +${ch}위` : ch < 0 ? `▼ ${ch}위` : "— 0위";
+    let badges = `<span class="delta ${dCls}">${dTxt}</span>`;
+    if (g.aiSeoulRank <= 5 && res.rank >= 10) badges += '<span class="badge badge-bubble">AI 거품 주의</span>';
+    else if (res.rank - g.aiSeoulRank >= 8) badges += '<span class="badge badge-bubble">AI 거품 주의</span>';
+    if (g.aiSeoulRank >= 10 && res.rank <= 6) badges += '<span class="badge badge-gem">숨은 알짜</span>';
+    else if (g.aiSeoulRank - res.rank >= 8) badges += '<span class="badge badge-gem">숨은 알짜</span>';
+    const barW = Math.max(4, res.score);
+    return `<article class="rank-row is-persona ${res.rank <= 3 ? "is-top" : ""}" data-gu="${esc(gu)}">
+      <div class="rank-pos"><span class="rank-num">${res.rank}</span><span class="rank-cap">현실 순위</span></div>
+      <div class="rank-main">
+        <div class="rank-title">
+          <h3><button class="gu-open" type="button" data-gu="${esc(gu)}">${esc(gu)}</button></h3>
+          <span class="wk-badge">${state.latestWeek} 주</span>${badges}
+          <a class="gr-link" href="${esc(gr.url)}" target="_blank" rel="noopener">GenRank 원문 ↗</a>
+        </div>
+        <div class="rank-sub">AI 서울 ${g.aiSeoulRank}위(전국 ${gr.rank}위·${gr.score}점) → <b>현실 ${res.rank}위</b> · 4주 언급 ${totalMentions(g)}회</div>
+        <div class="rank-metrics">${chips}</div>
+        <div class="rank-bar"><span style="width:${barW.toFixed(1)}%"></span></div>
+      </div>
+      <div class="rank-side">
+        <div class="rank-score"><strong>${res.score.toFixed(1)}</strong><small>현실 점수</small></div>
+        ${heartBtn(gu, { compact: true })}
+      </div>
+    </article>`;
   }
 
   function renderRanking(opts) {
+    if (!state.data) return;
     opts = opts || {};
     const list = $("#rank-list");
     const old = {};
     $$(".rank-row", list).forEach((el) => { old[el.dataset.gu] = el.getBoundingClientRect().top; });
 
-    const order = rankingOrder();
-    const shown = state.showAll ? order : order.slice(0, 12);
-    list.innerHTML = shown.map((g) => rowHtml(g, state.mode)).join("");
+    const isAi = state.mode === "ai";
+    const info = isAi ? weekInfo(state.week) : null;
+    const rows = isAi ? info.rows : state.data.personas[state.mode].results;
+    const total = rows.length;
+    const shown = state.showAll ? rows : rows.slice(0, 12);
 
-    // 헤더
-    if (state.mode === "ai") {
-      $("#rank-panel-title").textContent = "AI 추천 서울 순위";
-      $("#rank-panel-sub").textContent = "GenRank.com '동네 및 주거 지역' · 서울 25개 구 기준 (전국 473개 지역 중)";
+    list.setAttribute("aria-busy", "false");
+    list.innerHTML = shown.map((r) => isAi ? aiRowHtml(r) : personaRowHtml(r.gu, state.mode)).join("");
+
+    const titleEl = $("#rank-panel-title"), subEl = $("#rank-panel-sub");
+    if (isAi) {
+      titleEl.textContent = info.isLatest ? "AI 추천 서울 순위" : `AI 추천 서울 순위 · ${state.week} 주`;
+      subEl.textContent = info.isLatest
+        ? `GenRank.com '동네 및 주거 지역' · 서울 25개 구 기준 (전국 ${state.totalEntities}개 지역 중) · 측정 주 ${state.week}`
+        : `GenRank 8주 히스토리 추적 ${total}개 구의 전국 순위 기준 · ${state.week} 주 (최신 주는 ${state.latestWeek})`;
     } else {
       const p = state.data.personas[state.mode];
-      $("#rank-panel-title").textContent = modeLabel(state.mode) + " 기준 현실 순위";
-      $("#rank-panel-sub").textContent = p.desc + " — " + p.basis;
+      titleEl.textContent = p.label.replace(/^\S+\s/, "") + " 기준 현실 순위";
+      subEl.textContent = `${p.desc} — ${p.basis} · AI 참고 순위는 ${state.latestWeek} 주 기준`;
     }
 
-    // FLIP 애니메이션
     if (opts.animate) {
       $$(".rank-row", list).forEach((el) => {
         const o = old[el.dataset.gu];
@@ -251,49 +932,62 @@
             });
           }
         }
-        if (state.mode !== "ai") {
+        if (!isAi) {
           el.classList.add("is-new");
           setTimeout(() => el.classList.remove("is-new"), 500);
         }
       });
     }
 
-    // 더보기 버튼
     const more = $("#rank-more");
-    if (order.length <= 12) {
+    if (total <= 12) {
       more.hidden = true;
     } else {
       more.hidden = false;
-      more.textContent = state.showAll ? "상위 12개만 보기" : `서울 25개 구 전체 보기 (${order.length}곳)`;
+      const label = isAi ? (info.isLatest ? "서울 25개 구" : `추적 ${total}개 구`) : "서울 25개 구";
+      more.textContent = state.showAll ? "상위 12개만 보기" : `${label} 전체 보기 (${total}곳)`;
       more.setAttribute("aria-expanded", state.showAll ? "true" : "false");
     }
   }
 
-  /* ───────────────────────── 01 요약 카드 ───────────────────────── */
+  /* ───────────────────────── 03 요약 카드 ───────────────────────── */
+  function shareButtonsHtml() {
+    return `<div class="sum-share">
+      <button class="btn btn-primary" type="button" data-share="png">결과 카드 PNG 저장</button>
+      <div class="sum-share-row">
+        <button class="btn btn-ghost" type="button" data-share="url">공유 URL 복사</button>
+        <button class="btn btn-ghost" type="button" data-share="text">공유 문구 복사</button>
+      </div>
+    </div>`;
+  }
+
   function renderSummary() {
+    if (!state.data) return;
     const d = state.data;
     const el = $("#summary-card");
-    const isAi = state.mode === "ai";
     let html = "";
-
-    if (isAi) {
-      const top = d.aiSeoulOrder.slice(0, 5).map((g) => {
-        const x = guData(g);
-        return `<li><span class="st-rank">${x.aiSeoulRank}</span><span class="st-name">${esc(g)}</span><span class="st-ai">전국 ${x.genrank.rank}위 · ${x.genrank.score}점</span><span class="st-delta st-flat">AI</span></li>`;
+    if (state.mode === "ai") {
+      const info = weekInfo(state.week);
+      const top = info.rows.slice(0, 5).map((r) => {
+        const cls = r.isNew ? "st-flat" : r.delta > 0 ? "st-up" : r.delta < 0 ? "st-down" : "st-flat";
+        const dtxt = r.isNew ? "신규" : r.delta == null ? "—" : r.delta > 0 ? `▲${r.delta}` : r.delta < 0 ? `▼${-r.delta}` : "유지";
+        return `<li><span class="st-rank">${r.seoulRank}</span><span class="st-name">${esc(r.gu)}</span><span class="st-ai">전국 ${r.natRank}위${r.score != null ? ` · ${r.score.toFixed(1)}점` : ""}</span><span class="st-delta ${cls}">${dtxt}</span></li>`;
       }).join("");
-      html = `
-        <p class="sum-kicker">지금 보고 있는 기준</p>
-        <h3>AI가 뽑은 서울 TOP 5</h3>
-        <p class="sum-desc">GenRank.com 점수 · 2026-12-27 에디션 (방법론 v${esc(d.meta.genrank.methodologyVersion)})</p>
+      const groups = moverGroups(info.rows);
+      let insight;
+      if (info.isLatest) {
+        insight = `AI 1위 <b>관악구</b>는 서울 다른 구보다 <b>지하철역이 4개(22위)</b>뿐이고 사설학원도 460곳(14위)입니다. 이번 주 최다 상승은 <b>${esc(groups.ups[0] ? groups.ups[0].items.map((r) => r.gu).join("·") : "—")}</b> ▲${groups.ups[0] ? groups.ups[0].delta : 0}. 조건을 골라 현실 순위로 뒤집어 보세요.`;
+      } else {
+        insight = info.rows.length
+          ? `${state.week} 주 서울 추적 1위는 <b>${esc(info.rows[0].gu)}</b>(전국 ${info.rows[0].natRank}위). 이 주에는 추적 대상 ${info.rows.length}개 구의 순위만 원본에 있습니다.`
+          : `${state.week} 주에는 표시할 순위 데이터가 없습니다.`;
+      }
+      html = `<p class="sum-kicker">지금 보고 있는 기준</p>
+        <h3>${info.isLatest ? "AI가 뽑은 서울 TOP 5" : `${state.week} 주 AI 서울 TOP 5`}</h3>
+        <p class="sum-desc">GenRank.com ${info.isLatest ? `점수 · ${state.week} 주 · 방법론 v${esc(d.meta.genrank.methodologyVersion)}` : `전국 순위 · ${state.week} 주 (추적 ${info.rows.length}개 구)`}</p>
         <ul class="sum-top">${top}</ul>
-        <p class="sum-insight">AI 1위 <b>관악구</b>는 서울 다른 구보다 <b>지하철역이 4개(22위)</b>뿐이고 사설학원도 460곳(14위)입니다. 조건을 골라 현실 순위로 뒤집어 보세요.</p>
-        <div class="sum-share">
-          <button class="btn btn-primary" type="button" data-share="png">결과 카드 PNG 저장</button>
-          <div class="sum-share-row">
-            <button class="btn btn-ghost" type="button" data-share="url">공유 URL 복사</button>
-            <button class="btn btn-ghost" type="button" data-share="text">공유 문구 복사</button>
-          </div>
-        </div>`;
+        <p class="sum-insight">${insight}</p>
+        ${shareButtonsHtml()}`;
     } else {
       const p = d.personas[state.mode];
       const res = p.results;
@@ -306,81 +1000,132 @@
       const faller = res.reduce((a, b) => (b.change < a.change ? b : a), res[0]);
       const guanak = personaResult(state.mode, "관악구");
       const guanakTxt = guanak && guanak.rank >= 10 ? ` AI 1위 관악구는 <b>${guanak.rank}위</b>로 밀려났습니다.` : "";
-      html = `
-        <p class="sum-kicker">지금 보고 있는 기준</p>
+      html = `<p class="sum-kicker">지금 보고 있는 기준</p>
         <h3>${esc(p.label)} 기준 1위는 ${esc(res[0].gu)}</h3>
         <p class="sum-desc">${esc(p.desc)}</p>
         <ul class="sum-top">${top}</ul>
         <p class="sum-insight">가장 크게 오른 곳은 <b>${esc(riser.gu)}</b>(AI 서울 ${riser.aiSeoulRank}위 → ${riser.rank}위, ${riser.change > 0 ? "+" + riser.change : riser.change}계단), 가장 밀려난 곳은 <b>${esc(faller.gu)}</b>(${faller.aiSeoulRank}위 → ${faller.rank}위, ${faller.change}계단).${guanakTxt}</p>
-        <div class="sum-share">
-          <button class="btn btn-primary" type="button" data-share="png">결과 카드 PNG 저장</button>
-          <div class="sum-share-row">
-            <button class="btn btn-ghost" type="button" data-share="url">공유 URL 복사</button>
-            <button class="btn btn-ghost" type="button" data-share="text">공유 문구 복사</button>
-          </div>
-        </div>`;
+        ${shareButtonsHtml()}`;
     }
     el.innerHTML = html;
-    el.addEventListener("click", onShareClick);
   }
 
-  /* ───────────────────────── 02 AI 6곳 비교 ───────────────────────── */
-  function renderMatrix() {
-    const d = state.data;
-    const rows = d.aiSeoulOrder.filter((g) => guData(g).matrix);
-    const head = `<thead><tr><th class="gu-cell">서울 자치구</th>${d.modelPanel
-      .map((m) => `<th>${esc(MODEL_SHORT[m.modelId] || m.name)}<small>${esc(MODEL_SUB[m.modelId] || "")} · 가중치 ${m.weight}</small></th>`)
-      .join("")}<th>합계<small>언급</small></th></tr></thead>`;
-    const body = rows.map((g) => {
-      const x = guData(g);
-      const cells = d.modelPanel.map((m) => {
-        const v = x.matrix.cells[m.modelId] || 0;
-        const c = v === 0 ? "m0" : v <= 2 ? "m1" : v <= 5 ? "m2" : "m3";
-        return `<td class="m ${c}">${v}</td>`;
-      }).join("");
-      return `<tr><td class="gu-cell">${esc(g)} <small>AI 서울 ${x.aiSeoulRank}위</small></td>${cells}<td class="total-cell">${x.matrix.mentions}</td></tr>`;
-    }).join("");
-    $("#matrix-table").innerHTML = head + `<tbody>${body}</tbody>`;
+  /* ───────────────────────── 04 체크리스트 ───────────────────────── */
+  function getChecksAll() {
+    const all = lsGet(LS_KEY.checks, {});
+    return all && typeof all === "object" && !Array.isArray(all) ? all : {};
+  }
+  function getChecks(gu) {
+    const all = getChecksAll();
+    return all[gu] && typeof all[gu] === "object" ? all[gu] : {};
+  }
+  function setCheck(gu, id, on) {
+    const all = getChecksAll();
+    if (!all[gu] || typeof all[gu] !== "object") all[gu] = {};
+    if (on) all[gu][id] = true; else delete all[gu][id];
+    lsSet(LS_KEY.checks, all);
   }
 
-  function renderPicks() {
-    const d = state.data;
-    const el = $("#pick-grid");
-    el.innerHTML = d.modelPanel.map((m) => {
-      const rows = d.questions.map((q) => {
-        const picks = (d.modelPicks[q.slug] && d.modelPicks[q.slug][m.modelId]) || [];
-        const seoul = picks.filter((p) => p.gu);
-        let txt;
-        if (seoul.length) {
-          txt = seoul.slice(0, 3).map((p) => {
-            const nm = esc(p.name);
-            return p.name === p.gu ? `<b>${nm}</b>` : `<b>${nm}</b> <i>→ ${esc(p.gu)}</i>`;
-          }).join(", ");
-        } else if (picks.length) {
-          txt = picks.slice(0, 2).map((p) => `<b>${esc(p.name)}</b>`).join(", ") + ` <span class="empty">(서울 자치구 없음)</span>`;
-        } else {
-          txt = `<span class="empty">응답에서 동네를 특정하지 않음</span>`;
-        }
-        return `<li><span class="q">${esc(Q_SHORT[q.slug] || q.text)}</span><span class="picks">${txt}</span></li>`;
-      }).join("");
-      return `<article class="pick-card"><h4>${esc(MODEL_SHORT[m.modelId] || m.name)} <small>${esc(MODEL_SUB[m.modelId] || "")} · 가중치 ${m.weight}</small></h4><ul>${rows}</ul></article>`;
-    }).join("");
+  function checklistItems(gu) {
+    const g = guData(gu);
+    if (!g) return [];
+    const r = g.reality, pr = g.reality.price, gr = g.genrank;
+    const gap = Math.round((pr.saleEok - pr.jeonseEok) * 100) / 100;
+    const cfg = BUDGET[state.budgetType];
+    const budgetTxt = `${cfg.label} ${fmtBudget(curBudget())}억`;
+    const prevTxt = gr.previousRank != null && gr.previousRank <= state.totalEntities
+      ? `전주 ${gr.previousRank}위 → `
+      : "전주 순위권 밖 → ";
+    const high = pr.jeonseRatio >= 60 ? " 전세가율이 60% 이상이라 깡통전세 위험을 꼭 확인하세요." : "";
+    const defs = {
+      price: `국토교통부 실거래가(2026년 11월)에서 ${gu} 최근 거래를 확인하고, 평균 매매 ${pr.saleEok.toFixed(1)}억 · 3.3㎡당 ${nf(pr.perPyeong)}만원과 내 예산(${budgetTxt})을 비교했나요?`,
+      registry: `계약 전 등기부등본 갑구·을구를 떼어 소유자·근저당·가압류·신탁 등기를 확인했나요? (${gu} 전세가율 ${pr.jeonseRatio}% · 전세 ${pr.jeonseEok.toFixed(1)}억 ÷ 매매 ${pr.saleEok.toFixed(1)}억)${high}`,
+      gap: `매매 ${pr.saleEok.toFixed(1)}억 − 전세 ${pr.jeonseEok.toFixed(1)}억 = 갭 ${gap.toFixed(1)}억, 전세가율 ${pr.jeonseRatio}%. 내 자금으로 갭과 월세 전환 리스크를 감당할 수 있나요?`,
+      school: `사설학원 ${nf(r.school.academies)}곳(서울 ${r.school.rank}위) — 아이 학교 후보에서 학원가까지 평일 오후 통학 동선을 직접 걸어/버스로 확인했나요?`,
+      night: `인구 10만 명당 범죄 ${nf(r.safety.crimePer100k)}건(서울 ${r.safety.rank}위, 적을수록 안전) — 밤 10시 귀갓길을 직접 걸어 보고 가로등·CCTV·안심귀갓길을 확인했나요?`,
+      station: `지하철역 ${r.transit.stations}개(서울 ${r.transit.rank}위) — 후보 단지에서 가장 가까운 역 출입구까지 실제 도보 시간을 재 봤나요?`,
+      cost: `평균 매매 ${pr.saleEok.toFixed(1)}억 기준 취득세·중개보수·이사비까지 더한 초기 자금이 내 예산(${budgetTxt}) 안에 들어오나요?`,
+      ai: `${gu}는 GenRank 전국 ${gr.rank}위(서울 ${g.aiSeoulRank}위, ${prevTxt}${gr.rank}위, ${state.latestWeek} 주). GenRank 원문에서 이번 주 순위와 AI 6곳 추천을 직접 확인했나요?`,
+    };
+    const order = CHECK_ORDER[state.persona] || CHECK_ORDER.parent;
+    return order.map((id) => ({ id, icon: CHECK_META[id].icon, title: CHECK_META[id].title, text: defs[id] }));
   }
 
-  function renderQuestions() {
-    const d = state.data;
-    $("#question-grid").innerHTML = d.questions.map((q) => {
-      const top = q.top.slice(0, 5).map((t, i) => `<li><span class="n">${i + 1}</span><span class="nm">${esc(t.name)}</span><span class="mm">${t.mentions}회 · ${t.models}개 모델</span></li>`).join("");
-      return `<article class="question-card">
-        <h4>${esc(q.text)}</h4>
-        <p class="q-meta">질문 랭킹 점수 ${q.score} · 4주간 6개 모델 언급 기준</p>
-        <ol>${top}</ol>
-        <a class="q-link" href="${esc(q.url)}" target="_blank" rel="noopener">GenRank에서 이 질문 보기 ↗</a>
-      </article>`;
-    }).join("");
+  function fillChecklistSelect() {
+    const sel = $("#checklist-gu");
+    const names = Object.keys(state.data.gu).sort((a, b) => a.localeCompare(b, "ko"));
+    sel.innerHTML = names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
   }
 
-  /* ───────────────────────── 03 성적표 표 ───────────────────────── */
+  function updateCheckProgress(gu) {
+    const items = checklistItems(gu);
+    const checks = getChecks(gu);
+    const done = items.filter((it) => checks[it.id]).length;
+    const total = items.length || 1;
+    const pct = Math.round((done / total) * 100);
+    const txt = $("#check-progress-text");
+    if (txt) txt.textContent = `${done} / ${total} 완료 (${pct}%)`;
+    const bar = $("#check-bar");
+    if (bar) { bar.setAttribute("aria-valuemax", String(total)); bar.setAttribute("aria-valuenow", String(done)); const i = bar.querySelector("i"); if (i) i.style.width = pct + "%"; }
+  }
+
+  function renderChecklist() {
+    if (!state.data) return;
+    if (!state.checklistGu || !guData(state.checklistGu)) {
+      const view = budgetView();
+      state.checklistGu = view.within.length ? view.within[0].gu : state.data.aiSeoulOrder[0];
+    }
+    const gu = state.checklistGu;
+    const g = guData(gu);
+    const p = state.data.personas[state.persona];
+    const cfg = BUDGET[state.budgetType];
+    const sel = $("#checklist-gu");
+    if (sel && !sel.options.length) fillChecklistSelect();
+    if (sel) sel.value = gu;
+
+    $("#check-title").textContent = `${gu} 이사·계약 전 체크리스트`;
+    $("#check-sub").innerHTML = `조건: <b>${esc(p.label)}</b> · ${cfg.label} 예산 <b>${fmtBudget(curBudget())}억</b> 이하 · GenRank <b>${state.latestWeek} 주</b> · 항목 속 숫자는 모두 실제 공공 통계·GenRank 값입니다.`;
+    const items = checklistItems(gu);
+    const checks = getChecks(gu);
+    $("#check-list").innerHTML = items.map((it, i) => `<li class="check-item">
+        <input type="checkbox" id="ck-${it.id}" data-check-id="${it.id}" ${checks[it.id] ? "checked" : ""}>
+        <label class="ci-box" for="ck-${it.id}" aria-label="${esc(it.title)} 체크"></label>
+        <label class="ci-body" for="ck-${it.id}">
+          <span class="ci-title"><span class="ci-no">${i + 1}</span><span class="ci-ic" aria-hidden="true">${it.icon}</span>${esc(it.title)}</span>
+          <span class="ci-text">${esc(it.text)}</span>
+        </label>
+      </li>`).join("");
+    const grLink = $("#check-genrank");
+    if (grLink) grLink.href = g.genrank.url;
+    const dbtn = $("#check-drawer");
+    if (dbtn) dbtn.dataset.gu = gu;
+    updateCheckProgress(gu);
+  }
+
+  function checklistText(gu) {
+    const items = checklistItems(gu);
+    const checks = getChecks(gu);
+    const p = state.data.personas[state.persona];
+    const cfg = BUDGET[state.budgetType];
+    const lines = [
+      `[이사·계약 전 3분 체크리스트 — ${gu}]`,
+      `조건: ${p.label} · ${cfg.label} 예산 ${fmtBudget(curBudget())}억 이하 · GenRank ${state.latestWeek} 주`,
+      "",
+    ];
+    items.forEach((it, i) => lines.push(`${i + 1}. [${checks[it.id] ? "x" : " "}] ${it.title} — ${it.text}`));
+    lines.push("");
+    lines.push("출처: GenRank.com · 국토교통부 실거래가(2026.11) · 경찰청 범죄통계(2024) · 서울교육통계연보 2025 · 서울교통공사(2025.08)");
+    return lines.join("\n");
+  }
+
+  function setChecklistGu(gu) {
+    if (!state.data || !guData(gu)) return;
+    state.checklistGu = gu;
+    lsSet(LS_KEY.checklistGu, gu);
+    renderChecklist();
+  }
+
+  /* ───────────────────────── 05 성적표 표 ───────────────────────── */
   function scoreRows() {
     const d = state.data;
     const rows = d.aiSeoulOrder.map((g) => {
@@ -407,21 +1152,34 @@
     return rows;
   }
 
+  function latestDeltaBadge(gu) {
+    const gr = guData(gu).genrank;
+    const prev = gr.previousRank != null && gr.previousRank <= state.totalEntities ? gr.previousRank : null;
+    const isNew = gr.previousRank != null && gr.previousRank > state.totalEntities;
+    if (isNew) return '<span class="delta delta-new">신규</span>';
+    if (prev == null) return "";
+    const d = prev - gr.rank;
+    if (d > 0) return `<span class="delta delta-up">▲${d}</span>`;
+    if (d < 0) return `<span class="delta delta-down">▼${-d}</span>`;
+    return '<span class="delta delta-flat">유지</span>';
+  }
+
   function renderScoreTable() {
     const tbody = $("#score-tbody");
     tbody.innerHTML = scoreRows().map((r) => {
+      const g = guData(r.gu);
       const top3 = r.aiSeoulRank <= 3 ? "ai-top" : "";
       return `<tr class="${top3}" data-gu="${esc(r.gu)}">
-        <td class="gu"><span class="gu-dot"></span>${esc(r.gu)}</td>
-        <td>${r.aiSeoulRank}</td>
-        <td>${r.sale.toFixed(1)}</td>
-        <td>${nf(r.perPyeong)}</td>
-        <td>${r.jeonse.toFixed(1)}</td>
-        <td>${r.ratio.toFixed(1)}</td>
-        <td>${nf(r.crime)}</td>
-        <td>${nf(r.academy)}</td>
-        <td>${r.stations}</td>
-        <td>${r.parent}</td>
+        <td class="gu-cell"><span class="t-label">자치구</span><button class="gu-open" type="button" data-gu="${esc(r.gu)}">${esc(r.gu)}</button></td>
+        <td class="ai-cell"><span class="t-label">AI 서울 순위</span><span class="ai-line"><b>${r.aiSeoulRank}위</b> <span class="wk-badge">${state.latestWeek} 주</span> ${latestDeltaBadge(r.gu)} <a class="gr-link" href="${esc(g.genrank.url)}" target="_blank" rel="noopener">GenRank 원문 ↗</a></span></td>
+        <td class="num"><span class="t-label">매매 평균(억)</span>${r.sale.toFixed(1)}</td>
+        <td class="num"><span class="t-label">3.3㎡당(만원)</span>${nf(r.perPyeong)}</td>
+        <td class="num"><span class="t-label">전세 평균(억)</span>${r.jeonse.toFixed(1)}</td>
+        <td class="num"><span class="t-label">전세가율(%)</span>${r.ratio.toFixed(1)}</td>
+        <td class="num"><span class="t-label">범죄(10만명당)</span>${nf(r.crime)}</td>
+        <td class="num"><span class="t-label">사설학원(곳)</span>${nf(r.academy)}</td>
+        <td class="num"><span class="t-label">지하철역(개)</span>${r.stations}</td>
+        <td class="num"><span class="t-label">학부모 순위</span>${r.parent}</td>
       </tr>`;
     }).join("");
     $$("#score-table thead th.sortable").forEach((th) => {
@@ -431,12 +1189,16 @@
     });
   }
 
-  /* ───────────────────────── 04 1:1 맞대결 ───────────────────────── */
+  /* ───────────────────────── 06 1:1 맞대결 ───────────────────────── */
+  function duelMode() { return state.mode === "ai" ? state.persona : state.mode; }
+
   function renderDuel() {
+    if (!state.data) return;
     const d = state.data;
-    const mode = state.mode === "ai" ? "parent" : state.mode;
+    const mode = duelMode();
     const p = d.personas[mode];
     const a = state.duelA, b = state.duelB;
+    if (!guData(a) || !guData(b)) return;
     const A = guData(a), B = guData(b);
     const ra = personaResult(mode, a), rb = personaResult(mode, b);
 
@@ -482,42 +1244,173 @@
 
     const side = (X, r, isRight) => `
       <div class="duel-side ${isRight ? "right" : ""}">
-        <h3>${esc(X.name)}</h3>
-        <div class="duel-rank">AI 서울 ${X.aiSeoulRank}위 · GenRank 전국 ${X.genrank.rank}위 (${X.genrank.score}점)</div>
+        <h3><button class="gu-open" type="button" data-gu="${esc(X.name)}">${esc(X.name)}</button></h3>
+        <div class="duel-rank"><span class="wk-badge">${state.latestWeek} 주</span> AI 서울 ${X.aiSeoulRank}위 · GenRank 전국 ${X.genrank.rank}위 (${X.genrank.score}점)</div>
+        <div class="duel-links"><a class="gr-link" href="${esc(X.genrank.url)}" target="_blank" rel="noopener">GenRank 원문 ↗</a> ${heartBtn(X.name)}</div>
         <div class="duel-score">${r.score.toFixed(1)}<small>${esc(p.short)} 현실 점수 · 서울 ${r.rank}위</small></div>
-        <div class="duel-verdict">${esc(duelVerdict(X, r))}</div>
+        <div class="duel-verdict">${esc(duelVerdict(X))}</div>
       </div>`;
 
     $("#duel-board").innerHTML = side(A, ra, false) + `<div class="duel-mid">${mid}</div>` + side(B, rb, true) + banner;
   }
 
-  function duelVerdict(X, r) {
+  function duelVerdict(X) {
     const rank = (n) => (n <= 5 ? "상위권" : n <= 12 ? "중상위권" : n <= 20 ? "중하위권" : "하위권");
     const m = X.reality;
-    const parts = [];
-    parts.push(`집값 ${rank(m.price.cheapRank)}(${m.price.cheapRank}위)`);
-    parts.push(`치안 ${rank(m.safety.rank)}`);
-    parts.push(`학군 ${rank(m.school.rank)}`);
-    parts.push(`교통 ${rank(m.transit.rank)}`);
-    return parts.join(" · ");
+    return [
+      `집값 ${rank(m.price.cheapRank)}(${m.price.cheapRank}위)`,
+      `치안 ${rank(m.safety.rank)}`,
+      `학군 ${rank(m.school.rank)}`,
+      `교통 ${rank(m.transit.rank)}`,
+    ].join(" · ");
   }
 
   function fillDuelSelects() {
     const names = Object.keys(state.data.gu).sort((a, b) => a.localeCompare(b, "ko"));
-    [["#duel-a", state.duelA], ["#duel-b", state.duelB]].forEach(([sel, val]) => {
-      const el = $(sel);
-      el.innerHTML = names.map((n) => `<option value="${esc(n)}" ${n === val ? "selected" : ""}>${esc(n)}</option>`).join("");
-    });
-    $("#duel-a").addEventListener("change", (e) => { state.duelA = e.target.value; renderDuel(); updateUrl(); });
-    $("#duel-b").addEventListener("change", (e) => { state.duelB = e.target.value; renderDuel(); updateUrl(); });
-    $("#duel-swap").addEventListener("click", () => {
-      const t = state.duelA; state.duelA = state.duelB; state.duelB = t;
-      $("#duel-a").value = state.duelA; $("#duel-b").value = state.duelB;
-      renderDuel(); updateUrl();
+    [[$("#duel-a"), state.duelA], [$("#duel-b"), state.duelB]].forEach(([sel, val]) => {
+      sel.innerHTML = names.map((n) => `<option value="${esc(n)}" ${n === val ? "selected" : ""}>${esc(n)}</option>`).join("");
+      sel.value = val;
     });
   }
+  function syncDuelSelects() {
+    if ($("#duel-a")) $("#duel-a").value = state.duelA;
+    if ($("#duel-b")) $("#duel-b").value = state.duelB;
+  }
 
-  /* ───────────────────────── 05 출처·방법 ───────────────────────── */
+  /* ───────────────────────── 찜 바구니 ───────────────────────── */
+  function renderBasketBar() {
+    const bar = $("#basket-bar");
+    if (!bar) return;
+    const has = state.basket.length > 0;
+    bar.hidden = !has;
+    document.body.classList.toggle("has-basket", has);
+    if (!has) return;
+    $("#bb-count").textContent = state.basket.length;
+    $("#bb-items").innerHTML = state.basket.map((g) =>
+      `<span class="bb-chip"><button class="bb-gu" type="button" data-gu="${esc(g)}">${esc(g)}</button><button class="bb-x" type="button" data-bb-remove="${esc(g)}" aria-label="${esc(g)} 찜에서 빼기">✕</button></span>`
+    ).join("");
+    const duelBtn = $("#bb-duel");
+    duelBtn.disabled = state.basket.length < 2;
+    duelBtn.textContent = state.basket.length < 2 ? "1:1 맞대결 (2곳+)" : "1:1 맞대결";
+  }
+
+  function renderBasketCompare() {
+    const el = $("#basket-compare");
+    if (!el) return;
+    if (state.basket.length < 2) { el.hidden = true; el.innerHTML = ""; return; }
+    el.hidden = false;
+    const list = state.basket;
+    const p = state.data.personas[state.persona];
+    const cfg = BUDGET[state.budgetType];
+    const defs = [
+      { label: "내 조건 점수", hi: true, val: (g) => personaResult(state.persona, g).score, fmt: (g) => { const r = personaResult(state.persona, g); return `<b>${r.score.toFixed(1)}점</b><br>${r.rank}위`; } },
+      { label: "AI 서울 순위", hi: false, val: (g) => guData(g).aiSeoulRank, fmt: (g) => `${guData(g).aiSeoulRank}위` },
+      { label: "3.3㎡당 매매", hi: false, val: (g) => guData(g).reality.price.perPyeong, fmt: (g) => `${nf(guData(g).reality.price.perPyeong)}만` },
+      { label: "전세가율", hi: true, val: (g) => guData(g).reality.price.jeonseRatio, fmt: (g) => `${guData(g).reality.price.jeonseRatio}%` },
+      { label: "범죄(10만명당)", hi: false, val: (g) => guData(g).reality.safety.crimePer100k, fmt: (g) => `${nf(guData(g).reality.safety.crimePer100k)}건` },
+      { label: "사설학원", hi: true, val: (g) => guData(g).reality.school.academies, fmt: (g) => `${nf(guData(g).reality.school.academies)}곳` },
+      { label: "지하철역", hi: true, val: (g) => guData(g).reality.transit.stations, fmt: (g) => `${guData(g).reality.transit.stations}개` },
+    ];
+    const head = `<tr><th scope="col"></th>${list.map((g) => `<th scope="col"><button class="gu-open bc-gu" type="button" data-gu="${esc(g)}">${esc(g)}</button></th>`).join("")}</tr>`;
+    const body = defs.map((d) => {
+      const vals = list.map(d.val);
+      const best = d.hi ? Math.max.apply(null, vals) : Math.min.apply(null, vals);
+      const allSame = vals.every((v) => v === vals[0]);
+      return `<tr><th scope="row">${d.label}</th>${list.map((g, i) => `<td class="${!allSame && vals[i] === best ? "win" : ""}">${d.fmt(g)}</td>`).join("")}</tr>`;
+    }).join("");
+    el.innerHTML = `<h3>찜한 동네 ${list.length}곳 한눈에 비교 <small>내 조건: ${esc(p.label)} · ${cfg.label} 예산 ${fmtBudget(curBudget())}억 이하</small></h3>
+      <table class="bc-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+  }
+
+  function toggleBasket(gu) {
+    if (!state.data || !guData(gu)) return;
+    const i = state.basket.indexOf(gu);
+    if (i >= 0) {
+      state.basket.splice(i, 1);
+      toast(`${gu} 찜을 뺐어요.`);
+    } else if (state.basket.length >= 3) {
+      toast("찜은 최대 3곳까지 담을 수 있어요. 하나를 빼고 담아 주세요.");
+      return;
+    } else {
+      state.basket.push(gu);
+      toast(`${gu} 찜했어요 (${state.basket.length}/3).`);
+    }
+    lsSet(LS_KEY.basket, state.basket);
+    refreshHearts();
+    renderBasketBar();
+    renderBasketCompare();
+    updateUrl();
+  }
+
+  function duelFromBasket() {
+    if (state.basket.length < 2) { toast("두 곳 이상 찜해야 1:1 맞대결을 열 수 있어요."); return; }
+    state.duelA = state.basket[0];
+    state.duelB = state.basket[1];
+    syncDuelSelects();
+    renderDuel();
+    updateUrl();
+    const sec = $("#duel");
+    if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    toast(`${state.duelA} vs ${state.duelB} 맞대결을 열었어요.`);
+  }
+
+  /* ───────────────────────── 07 AI 6곳 비교 ───────────────────────── */
+  function renderMatrix() {
+    const d = state.data;
+    const rows = d.aiSeoulOrder.filter((g) => guData(g).matrix);
+    const head = `<thead><tr><th class="gu-cell">서울 자치구</th>${d.modelPanel.map((m) =>
+      `<th><span class="th-full">${esc(MODEL_SHORT[m.modelId] || m.name)}<small>${esc(MODEL_SUB[m.modelId] || "")} · 가중치 ${m.weight}</small></span><span class="th-short">${MODEL_TINY[m.modelId] || esc(MODEL_SHORT[m.modelId] || m.name)}</span></th>`
+    ).join("")}<th>합계<small>언급</small></th></tr></thead>`;
+    const body = rows.map((g) => {
+      const x = guData(g);
+      const cells = d.modelPanel.map((m) => {
+        const v = x.matrix.cells[m.modelId] || 0;
+        const c = v === 0 ? "m0" : v <= 2 ? "m1" : v <= 5 ? "m2" : "m3";
+        return `<td class="m ${c}">${v}</td>`;
+      }).join("");
+      return `<tr><td class="gu-cell">${esc(g)} <small>AI 서울 ${x.aiSeoulRank}위</small></td>${cells}<td class="total-cell">${x.matrix.mentions}</td></tr>`;
+    }).join("");
+    $("#matrix-table").innerHTML = head + `<tbody>${body}</tbody>`;
+  }
+
+  function renderPicks() {
+    const d = state.data;
+    const el = $("#pick-grid");
+    el.innerHTML = d.modelPanel.map((m) => {
+      const rows = d.questions.map((q) => {
+        const picks = (d.modelPicks[q.slug] && d.modelPicks[q.slug][m.modelId]) || [];
+        const seoul = picks.filter((p) => p.gu);
+        let txt;
+        if (seoul.length) {
+          txt = seoul.slice(0, 3).map((p) => {
+            const nm = esc(p.name);
+            return p.name === p.gu ? `<b>${nm}</b>` : `<b>${nm}</b> <i>→ ${esc(p.gu)}</i>`;
+          }).join(", ");
+        } else if (picks.length) {
+          txt = picks.slice(0, 2).map((p) => `<b>${esc(p.name)}</b>`).join(", ") + ' <span class="empty">(서울 자치구 없음)</span>';
+        } else {
+          txt = '<span class="empty">응답에서 동네를 특정하지 않음</span>';
+        }
+        return `<li><span class="q">${esc(Q_SHORT[q.slug] || q.text)}</span><span class="picks">${txt}</span></li>`;
+      }).join("");
+      return `<article class="pick-card"><h4>${esc(MODEL_SHORT[m.modelId] || m.name)} <small>${esc(MODEL_SUB[m.modelId] || "")} · 가중치 ${m.weight}</small></h4><ul>${rows}</ul></article>`;
+    }).join("");
+  }
+
+  function renderQuestions() {
+    const d = state.data;
+    $("#question-grid").innerHTML = d.questions.map((q) => {
+      const top = q.top.slice(0, 5).map((t, i) => `<li><span class="n">${i + 1}</span><span class="nm">${esc(t.name)}</span><span class="mm">${t.mentions}회 · ${t.models}개 모델</span></li>`).join("");
+      return `<article class="question-card">
+        <h4>${esc(q.text)}</h4>
+        <p class="q-meta">질문 랭킹 점수 ${q.score} · 4주간 6개 모델 언급 기준</p>
+        <ol>${top}</ol>
+        <a class="q-link" href="${esc(q.url)}" target="_blank" rel="noopener">GenRank에서 이 질문 보기 ↗</a>
+      </article>`;
+    }).join("");
+  }
+
+  /* ───────────────────────── 08 출처 ───────────────────────── */
   function renderSources() {
     const d = state.data;
     const order = ["genrank", "price", "safety", "school", "transit"];
@@ -545,15 +1438,23 @@
     $("#citation-list").innerHTML = c.domains.map((x) => `<span class="citation-pill">${esc(x.domain)} <small>${x.responses}개 답변 · ${x.models}개 모델</small></span>`).join("");
   }
 
+  function fillMeta() {
+    const d = state.data;
+    $("#stat-entities").textContent = nf(d.meta.genrank.totalEntities);
+    $("#stat-questions").textContent = d.meta.genrank.questions;
+    $("#stat-models").textContent = d.meta.counts.models + "곳";
+    $("#issue-tag").textContent = `${d.meta.genrank.weekStart} 주 · v${d.meta.genrank.methodologyVersion}`;
+  }
+
   /* ───────────────────────── DRAWER ───────────────────────── */
-  function rankClass(n) { return n <= 5 ? "good" : n >= 20 ? "bad" : ""; }
+  function drawRankClass(n) { return n <= 5 ? "good" : n >= 20 ? "bad" : ""; }
 
   function sparkline(g) {
     const h = (g.history || []).filter((x) => x.rank != null);
-    if (h.length < 2) return "";
-    const max = Math.max(...h.map((x) => x.rank));
+    if (!h.length) return "";
+    const max = Math.max.apply(null, h.map((x) => x.rank));
     const cols = g.history.map((x) => {
-      if (x.rank == null) return `<div class="sp-col"><span class="sp-bar" style="height:2%"></span><span class="sp-rank">–</span></div>`;
+      if (x.rank == null) return '<div class="sp-col"><span class="sp-rank">–</span><span class="sp-bar" style="height:3%"></span></div>';
       const pct = Math.max(6, ((max - x.rank + 1) / max) * 100);
       const now = x.week === g.history[g.history.length - 1].week;
       return `<div class="sp-col ${now ? "is-now" : ""}"><span class="sp-rank">${x.rank}</span><span class="sp-bar" style="height:${pct.toFixed(0)}%"></span></div>`;
@@ -566,7 +1467,7 @@
     const d = state.data;
     const g = guData(guName);
     const r = g.reality;
-    const mode = state.mode === "ai" ? "parent" : state.mode;
+    const mode = duelMode();
     const p = d.personas[mode];
     const res = personaResult(mode, guName);
     const ch = res.change;
@@ -577,26 +1478,35 @@
       return `<span class="chip">${esc(pp.short)} ${pr.rank}위</span>`;
     }).join("");
 
+    const gr = g.genrank;
+    const prev = gr.previousRank != null && gr.previousRank <= state.totalEntities ? gr.previousRank : null;
+    const isNew = gr.previousRank != null && gr.previousRank > state.totalEntities;
+    let prevTxt;
+    if (isNew) prevTxt = "전주 순위권 밖(신규 진입)";
+    else if (prev == null) prevTxt = "전주 순위 없음";
+    else {
+      const dl = prev - gr.rank;
+      prevTxt = `전주 ${prev}위 (${dl > 0 ? "▲" + dl : dl < 0 ? "▼" + (-dl) : "유지"})`;
+    }
+
     const metrics = [
       { rank: "집값·전세", rk: r.price.cheapRank, rkTxt: `서울 ${r.price.cheapRank}위(저렴)`, val: `${r.price.saleEok.toFixed(1)}<small>억 · 평균 매매</small>`, sub: `3.3㎡당 ${nf(r.price.perPyeong)}만원 · 전세 ${r.price.jeonseEok.toFixed(1)}억 (전세가율 ${r.price.jeonseRatio}%)`, src: "국토교통부 실거래가 2026.11" },
       { rank: "치안", rk: r.safety.rank, rkTxt: `서울 ${r.safety.rank}위(적을수록 안전)`, val: `${nf(r.safety.crimePer100k)}<small>건 / 10만명</small>`, sub: `동네스코어 전국 치안 점수 ${r.safety.nationalScore}점`, src: "경찰청 범죄통계 2024" },
-      { rank: "학군", rk: r.school.rank, rkTxt: `서울 ${r.school.rank}위`, val: `${nf(r.school.academies)}<small>곳 · 사설학원</small>`, sub: `교습소 제외, 학원법 등록 학원 기준`, src: "서울교육통계연보 2025" },
-      { rank: "교통", rk: r.transit.rank, rkTxt: `서울 ${r.transit.rank}위`, val: `${r.transit.stations}<small>개 · 지하철역</small>`, sub: `서울교통공사 관리 289개 역 기준`, src: "서울교통공사 2025.08" },
+      { rank: "학군", rk: r.school.rank, rkTxt: `서울 ${r.school.rank}위`, val: `${nf(r.school.academies)}<small>곳 · 사설학원</small>`, sub: "교습소 제외, 학원법 등록 학원 기준", src: "서울교육통계연보 2025" },
+      { rank: "교통", rk: r.transit.rank, rkTxt: `서울 ${r.transit.rank}위`, val: `${r.transit.stations}<small>개 · 지하철역</small>`, sub: "서울교통공사 관리 289개 역 기준", src: "서울교통공사 2025.08" },
     ];
     const cards = metrics.map((m) => `
       <div class="metric-card">
-        <div class="mc-top"><h4>${m.rank}</h4><span class="mc-rank ${rankClass(m.rk)}">${m.rkTxt}</span></div>
+        <div class="mc-top"><h4>${m.rank}</h4><span class="mc-rank ${drawRankClass(m.rk)}">${m.rkTxt}</span></div>
         <div class="mc-val">${m.val}</div>
         <div class="mc-sub">${m.sub}</div>
         <div class="mc-src">${m.src}</div>
       </div>`).join("");
 
-    // AI 모델별 언급
     const mm = modelMentions(g);
-    const maxM = Math.max(1, ...Object.values(mm));
-    const bars = d.modelPanel.map((m) => `<div class="model-bar"><span>${esc(MODEL_SHORT[m.modelId] || m.name)}</span><span class="mb"><i style="width:${((mm[m.modelId] || 0) / maxM * 100).toFixed(0)}%"></i></span><b>${mm[m.modelId] || 0}</b></div>`).join("");
+    const maxM = Math.max.apply(null, [1].concat(Object.values(mm)));
+    const bars = d.modelPanel.map((m) => `<div class="model-bar"><span>${esc(MODEL_SHORT[m.modelId] || m.name)}</span><span class="mb"><i style="width:${(((mm[m.modelId] || 0) / maxM) * 100).toFixed(0)}%"></i></span><b>${mm[m.modelId] || 0}</b></div>`).join("");
 
-    // 질문별 언급
     const qrows = d.questions.map((q) => {
       const cell = (g.questionCells || {})[q.slug] || {};
       let tot = 0, best = null;
@@ -608,20 +1518,23 @@
       return `<tr><td class="q">${esc(Q_SHORT[q.slug])}</td><td class="${tot ? "" : "zero"}">${tot}</td><td>${best ? esc(MODEL_SHORT[best.mid]) + " " + best.rank + "위권" : '<span class="zero">–</span>'}</td></tr>`;
     }).join("");
 
-    // 한 줄 판정
     const strength = metrics.slice().sort((a, b) => a.rk - b.rk)[0];
     const weakness = metrics.slice().sort((a, b) => b.rk - a.rk)[0];
     let verdict;
-    if (res.rank <= 3) verdict = `${p.short} 기준 <b>서울 ${res.rank}위</b>. ${strength.rank}이 ${strength.rk}위로 강점이고, 약점은 ${weakness.rank}(${weakness.rk}위)입니다.`;
-    else if (ch <= -8) verdict = `AI 서울 ${g.aiSeoulRank}위였지만 ${p.short} 기준 <b>${res.rank}위</b>로 밀립니다. ${weakness.rank}이 ${weakness.rk}위로 발목을 잡습니다.`;
-    else if (ch >= 8) verdict = `AI 서울 ${g.aiSeoulRank}위에 머문 숨은 알짜. ${p.short} 기준 <b>${res.rank}위</b>로 ${ch}계단 올라섭니다. ${strength.rank} ${strength.rk}위가 이유입니다.`;
-    else verdict = `${p.short} 기준 <b>서울 ${res.rank}위</b> (AI 서울 ${g.aiSeoulRank}위 대비 ${chTxt}). 강점은 ${strength.rank} ${strength.rk}위, 약점은 ${weakness.rank} ${weakness.rk}위입니다.`;
+    if (res.rank <= 3) verdict = `${esc(p.short)} 기준 <b>서울 ${res.rank}위</b>. ${strength.rank}이 ${strength.rk}위로 강점이고, 약점은 ${weakness.rank}(${weakness.rk}위)입니다.`;
+    else if (ch <= -8) verdict = `AI 서울 ${g.aiSeoulRank}위였지만 ${esc(p.short)} 기준 <b>${res.rank}위</b>로 밀립니다. ${weakness.rank}이 ${weakness.rk}위로 발목을 잡습니다.`;
+    else if (ch >= 8) verdict = `AI 서울 ${g.aiSeoulRank}위에 머문 숨은 알짜. ${esc(p.short)} 기준 <b>${res.rank}위</b>로 ${ch}계단 올라섭니다. ${strength.rank} ${strength.rk}위가 이유입니다.`;
+    else verdict = `${esc(p.short)} 기준 <b>서울 ${res.rank}위</b> (AI 서울 ${g.aiSeoulRank}위 대비 ${chTxt}). 강점은 ${strength.rank} ${strength.rk}위, 약점은 ${weakness.rank} ${weakness.rk}위입니다.`;
 
     $("#drawer-body").innerHTML = `
       <div class="dr-head">
-        <p class="dr-kicker">동네 현실 성적표 · 2026-12-27 에디션</p>
+        <p class="dr-kicker">동네 현실 성적표 · ${state.latestWeek} 주 에디션</p>
         <h2 id="drawer-title">${esc(guName)}</h2>
-        <p class="dr-ai-line">AI 추천: GenRank 전국 <b>${g.genrank.rank}위</b> (서울 ${g.aiSeoulRank}위) · 점수 ${g.genrank.score} · 전주 ${g.genrank.previousRank}위 · <a href="${esc(g.genrank.url)}" target="_blank" rel="noopener">GenRank에서 보기 ↗</a></p>
+        <p class="dr-ai-line"><span class="wk-badge">${state.latestWeek} 주</span> AI 추천: GenRank 전국 <b>${gr.rank}위</b> (서울 ${g.aiSeoulRank}위) · 점수 ${gr.score} · ${esc(prevTxt)} · <a href="${esc(gr.url)}" target="_blank" rel="noopener">GenRank 원문 ↗</a></p>
+        <div class="dr-actions">
+          <button class="btn btn-primary btn-sm" type="button" data-drawer-act="check" data-gu="${esc(guName)}">이 동네 체크리스트 만들기</button>
+          ${heartBtn(guName)}
+        </div>
       </div>
       <div class="dr-verdict">
         <p class="dv-label">한 줄 현실 판정 — ${esc(p.label)} 기준</p>
@@ -635,8 +1548,8 @@
       </section>
 
       <section class="dr-section">
-        <h3>AI 추천 8주 순위 추이 <small>GenRank 전국 473개 지역 중</small></h3>
-        ${sparkline(g) || '<p class="dr-foot">8주 추이 자료가 없습니다.</p>'}
+        <h3>AI 추천 8주 순위 추이 <small>GenRank 전국 ${state.totalEntities}개 지역 중</small></h3>
+        ${sparkline(g) || '<p class="dr-foot">이 구는 GenRank 8주 히스토리 추적 대상이 아니어서 주간 추이 자료가 없습니다(전국 순위 데이터 없음).</p>'}
       </section>
 
       <section class="dr-section">
@@ -656,46 +1569,46 @@
     `;
   }
 
-  function openDrawer(guName) {
+  function openDrawer(guName, opts) {
+    if (!state.data || !guData(guName)) return;
+    opts = opts || {};
     state.drawer = guName;
     renderDrawer(guName);
     const drawer = $("#drawer"), bd = $("#drawer-backdrop");
     drawer.hidden = false; bd.hidden = false;
     requestAnimationFrame(() => { drawer.classList.add("is-open"); bd.classList.add("is-open"); });
     document.body.style.overflow = "hidden";
-    $("#drawer-close").focus({ preventScroll: true });
+    setGuMeta(guName);
+    updateUrl();
+    const closeBtn = $("#drawer-close");
+    if (closeBtn && !opts.fromUrl) closeBtn.focus({ preventScroll: true });
   }
 
   function closeDrawer() {
+    if (!state.drawer) return;
     state.drawer = null;
     const drawer = $("#drawer"), bd = $("#drawer-backdrop");
     drawer.classList.remove("is-open"); bd.classList.remove("is-open");
     document.body.style.overflow = "";
     setTimeout(() => { if (!state.drawer) { drawer.hidden = true; bd.hidden = true; } }, 300);
+    resetMeta();
+    updateUrl();
   }
 
   /* ───────────────────────── 공유 ───────────────────────── */
-  function shareUrl() {
-    const base = location.origin + location.pathname;
-    const params = new URLSearchParams();
-    if (state.mode !== "ai") params.set("mode", state.mode);
-    if (state.duelA !== "관악구" || state.duelB !== "강동구") { params.set("a", state.duelA); params.set("b", state.duelB); }
-    const q = params.toString();
-    return base + (q ? "?" + q : "") + "#explorer";
-  }
-
   function shareText() {
     const d = state.data;
-    const isAi = state.mode === "ai";
     const lines = [];
-    if (isAi) {
+    if (state.mode === "ai") {
+      const info = weekInfo(state.week);
       lines.push("[AI가 밀어준 동네, 진짜 살 만할까?]");
-      lines.push("GenRank.com 동네 및 주거 지역 — AI 6곳이 뽑은 서울 TOP 5");
-      d.aiSeoulOrder.slice(0, 5).forEach((g, i) => lines.push(`${i + 1}. ${g} (전국 ${guData(g).genrank.rank}위 · ${guData(g).genrank.score}점)`));
-      lines.push("→ 조건을 고르면 순위가 뒤집힙니다. AI 1위 관악구는 학부모 기준 19위!");
+      lines.push(`GenRank.com 동네 및 주거 지역 — ${state.week} 주 AI 서울 TOP 5`);
+      info.rows.slice(0, 5).forEach((r, i) => lines.push(`${i + 1}. ${r.gu} (전국 ${r.natRank}위${r.score != null ? ` · ${r.score.toFixed(1)}점` : ""})`));
+      lines.push("→ 내 조건(누구랑·예산)을 고르면 맞춤 동네 3곳과 계약 전 체크리스트를 받을 수 있습니다.");
+      lines.push(`AI 1위 관악구는 학부모 기준 19위!`);
     } else {
       const p = d.personas[state.mode];
-      lines.push(`[AI가 밀어준 동네, 진짜 살 만할까?]`);
+      lines.push("[AI가 밀어준 동네, 진짜 살 만할까?]");
       lines.push(`${p.label} 기준 서울 현실 순위 TOP 5 (${p.desc})`);
       p.results.slice(0, 5).forEach((r) => {
         const ch = r.change > 0 ? `▲+${r.change}` : r.change < 0 ? `▼${r.change}` : "—0";
@@ -730,7 +1643,7 @@
 
   function downloadShareCard() {
     const d = state.data;
-    const mode = state.mode === "ai" ? "parent" : state.mode;
+    const mode = duelMode();
     const p = d.personas[mode];
     const W = 1080, H = 1350;
     const c = document.createElement("canvas");
@@ -739,23 +1652,19 @@
     const F = '"Pretendard Variable", Pretendard, "Noto Sans KR", sans-serif';
 
     x.fillStyle = "#f3efe6"; x.fillRect(0, 0, W, H);
-    // header band
     x.fillStyle = "#0f2136"; x.fillRect(0, 0, W, 156);
     x.fillStyle = "#d4452a"; x.fillRect(0, 156, W, 6);
     x.fillStyle = "#fff8ea"; x.font = `800 40px ${F}`; x.fillText("동네 현실 판독기", 64, 82);
     x.fillStyle = "#9fb1c5"; x.font = `600 24px ${F}`;
     x.fillText(`GENRANK.COM · 동네 및 주거 지역 · ${d.meta.genrank.weekStart} 에디션 · 방법론 v${d.meta.genrank.methodologyVersion}`, 64, 122);
 
-    // title
     x.fillStyle = "#0f2136"; x.font = `800 88px ${F}`; x.fillText("AI가 밀어준 동네,", 64, 300);
     x.fillStyle = "#d4452a"; x.font = `800 88px ${F}`; x.fillText("진짜 살 만할까?", 64, 404);
 
-    // persona pill
     x.fillStyle = "#0f2136"; roundRect(x, 64, 448, 640, 64, 32); x.fill();
     x.fillStyle = "#fff8ea"; x.font = `800 30px ${F}`; x.fillText(`기준: ${p.label}`, 96, 490);
     x.fillStyle = "#9fb1c5"; x.font = `600 22px ${F}`; x.fillText(p.desc, 64, 556);
 
-    // columns
     const colX = [64, 572];
     const colW = 444;
     const drawCol = (title, items, cx) => {
@@ -787,7 +1696,6 @@
     drawCol("AI 6곳이 뽑은 서울 TOP 5", aiTop, colX[0]);
     drawCol(`${p.short} 기준 현실 TOP 5`, realTop, colX[1]);
 
-    // insight
     const riser = p.results.reduce((a, b) => (b.change > a.change ? b : a), p.results[0]);
     const faller = p.results.reduce((a, b) => (b.change < a.change ? b : a), p.results[0]);
     const ga = p.results.find((r) => r.gu === "관악구");
@@ -810,42 +1718,160 @@
     toast("결과 카드를 PNG로 저장했습니다.");
   }
 
-  /* ───────────────────────── URL 동기화 ───────────────────────── */
-  function updateUrl() {
-    const params = new URLSearchParams();
-    if (state.mode !== "ai") params.set("mode", state.mode);
-    if (state.duelA !== "관악구" || state.duelB !== "강동구") { params.set("a", state.duelA); params.set("b", state.duelB); }
-    const q = params.toString();
-    history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
-  }
+  /* ───────────────────────── 이벤트 바인딩 (1회만) ───────────────────────── */
+  function bindOnce() {
+    if (state.bound) return;
+    state.bound = true;
 
-  function readUrl() {
-    const params = new URLSearchParams(location.search);
-    const m = params.get("mode");
-    if (m && (m === "ai" || state.data.personas[m])) state.mode = m;
-    const a = params.get("a"), b = params.get("b");
-    if (a && state.data.gu[a]) state.duelA = a;
-    if (b && state.data.gu[b]) state.duelB = b;
-  }
+    // 전역: 찜 버튼은 어디서 눌러도 동작 (캡처 단계에서 먼저 처리해 행 클릭·드로어 열림을 막음)
+    document.addEventListener("click", (e) => {
+      const hb = e.target.closest("[data-heart]");
+      if (hb) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleBasket(hb.dataset.heart);
+      }
+    }, true);
 
-  /* ───────────────────────── 이벤트 바인딩 ───────────────────────── */
-  function bind() {
+    // 히어로 진단
+    $("#diag-persona").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-persona]");
+      if (b) setPersona(b.dataset.persona);
+    });
+    $("#diag").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-ptype]");
+      if (b) setBudgetType(b.dataset.ptype);
+    });
+    $("#budget-range").addEventListener("input", (e) => setBudget(parseFloat(e.target.value)));
+    $("#diag-cta").addEventListener("click", () => {
+      if (!state.data) return;
+      const view = budgetView();
+      if (view.within.length) {
+        setChecklistGu(view.within[0].gu);
+        toast("내 조건 맞춤 동네 3곳과 체크리스트를 준비했어요.");
+      } else {
+        toast("조건에 맞는 동네가 없어요. 예산을 넓히거나 조건을 초기화해 보세요.");
+      }
+      const sec = $("#result");
+      sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    $("#result-edit").addEventListener("click", () => {
+      $("#diag").scrollIntoView({ behavior: "smooth", block: "center" });
+      const first = $("#diag-persona .p-chip");
+      if (first) first.focus({ preventScroll: true });
+    });
+
+    // 01 결과 카드
+    $("#result-cards").addEventListener("click", (e) => {
+      if (e.target.closest("a")) return;
+      const emptyAct = e.target.closest("[data-empty-act]");
+      if (emptyAct) {
+        if (emptyAct.dataset.emptyAct === "widen") {
+          const view = budgetView();
+          if (view.cheapestOutside) {
+            state.budgets[state.budgetType] = widenBudget(view.cheapestOutside.price);
+            saveCond();
+            renderDiag(); renderResult(); renderChecklist();
+            toast(`예산을 ${fmtBudget(curBudget())}억으로 넓혔어요.`);
+          }
+        } else if (emptyAct.dataset.emptyAct === "reset") {
+          state.persona = "parent";
+          state.budgetType = "sale";
+          state.budgets.sale = BUDGET.sale.def;
+          saveCond();
+          if (state.mode !== "ai") state.mode = state.persona;
+          renderDiag(); renderResult(); renderWeekly(); renderChecklist();
+          if (state.mode !== "ai") { syncPersonaBar(); renderRanking({ animate: true }); renderSummary(); renderDuel(); }
+          updateUrl();
+          toast("조건을 기본값(학부모 · 매매 15억)으로 되돌렸어요.");
+        }
+        return;
+      }
+      const act = e.target.closest("[data-r-act]");
+      const guBtn = e.target.closest(".gu-open");
+      if (act) {
+        const gu = act.dataset.gu;
+        if (act.dataset.rAct === "check") {
+          setChecklistGu(gu);
+          toast(`${gu} 체크리스트를 열었어요.`);
+          $("#checklist").scrollIntoView({ behavior: "smooth", block: "start" });
+        } else if (act.dataset.rAct === "open") {
+          openDrawer(gu);
+        } else if (act.dataset.rAct === "all") {
+          setMode(state.persona);
+          $("#explorer").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        return;
+      }
+      if (guBtn) openDrawer(guBtn.dataset.gu);
+    });
+    $("#result-actions").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-r-act='all']");
+      if (btn) {
+        setMode(state.persona);
+        $("#explorer").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+
+    // 측정 주
+    $$(".js-week-select").forEach((sel) => sel.addEventListener("change", () => setWeek(sel.value)));
+
+    // 02 주간 리포트
+    $("#movers-strip").addEventListener("click", (e) => {
+      if (e.target.closest("a")) return;
+      const b = e.target.closest("[data-gu]");
+      if (b) openDrawer(b.dataset.gu);
+    });
+    $("#weekly-list").addEventListener("click", (e) => {
+      if (e.target.closest("a")) return;
+      const b = e.target.closest("[data-gu]");
+      if (b) openDrawer(b.dataset.gu);
+    });
+
+    // 03 순위 판독
+    $("#persona-bar").addEventListener("click", (e) => {
+      const btn = e.target.closest(".persona-btn");
+      if (btn) setMode(btn.dataset.mode);
+    });
     $("#rank-list").addEventListener("click", (e) => {
+      if (e.target.closest("a") || e.target.closest("[data-heart]")) return;
       const row = e.target.closest(".rank-row");
       if (row) openDrawer(row.dataset.gu);
-    });
-    $("#rank-list").addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      const row = e.target.closest(".rank-row");
-      if (row) { e.preventDefault(); openDrawer(row.dataset.gu); }
     });
     $("#rank-more").addEventListener("click", () => {
       state.showAll = !state.showAll;
       renderRanking({ animate: false });
     });
+    $("#summary-card").addEventListener("click", onShareClick);
 
+    // 04 체크리스트
+    $("#checklist-gu").addEventListener("change", (e) => setChecklistGu(e.target.value));
+    $("#check-list").addEventListener("change", (e) => {
+      const cb = e.target.closest("input[data-check-id]");
+      if (!cb || !state.checklistGu) return;
+      setCheck(state.checklistGu, cb.dataset.checkId, cb.checked);
+      updateCheckProgress(state.checklistGu);
+    });
+    $("#check-copy").addEventListener("click", () => {
+      if (!state.checklistGu) return;
+      copyText(checklistText(state.checklistGu), "체크리스트를 텍스트로 복사했습니다.");
+    });
+    $("#check-reset").addEventListener("click", () => {
+      if (!state.checklistGu) return;
+      const all = getChecksAll();
+      delete all[state.checklistGu];
+      lsSet(LS_KEY.checks, all);
+      renderChecklist();
+      toast(`${state.checklistGu} 체크를 초기화했어요.`);
+    });
+    $("#check-drawer").addEventListener("click", () => {
+      if (state.checklistGu) openDrawer(state.checklistGu);
+    });
+
+    // 05 성적표 표
     $("#score-tbody").addEventListener("click", (e) => {
-      const tr = e.target.closest("tr");
+      if (e.target.closest("a")) return;
+      const tr = e.target.closest("tr[data-gu]");
       if (tr) openDrawer(tr.dataset.gu);
     });
     $$("#score-table thead th.sortable").forEach((th) => {
@@ -859,42 +1885,121 @@
       th.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); th.click(); } });
     });
 
+    // 06 맞대결 + 찜 비교
+    $("#duel-a").addEventListener("change", (e) => { state.duelA = e.target.value; renderDuel(); updateUrl(); });
+    $("#duel-b").addEventListener("change", (e) => { state.duelB = e.target.value; renderDuel(); updateUrl(); });
+    $("#duel-swap").addEventListener("click", () => {
+      const t = state.duelA; state.duelA = state.duelB; state.duelB = t;
+      syncDuelSelects(); renderDuel(); updateUrl();
+    });
+    $("#duel-board").addEventListener("click", (e) => {
+      if (e.target.closest("a")) return;
+      const b = e.target.closest(".gu-open");
+      if (b) openDrawer(b.dataset.gu);
+    });
+    $("#basket-compare").addEventListener("click", (e) => {
+      const b = e.target.closest(".gu-open");
+      if (b) openDrawer(b.dataset.gu);
+    });
+
+    // 찜 바
+    $("#basket-bar").addEventListener("click", (e) => {
+      const rm = e.target.closest("[data-bb-remove]");
+      if (rm) { toggleBasket(rm.dataset.bbRemove); return; }
+      if (e.target.closest("#bb-duel")) { duelFromBasket(); return; }
+      if (e.target.closest("#bb-copy")) { copyText(shareUrl(), "찜한 동네가 담긴 공유 URL을 복사했습니다."); return; }
+      const guBtn = e.target.closest(".bb-gu");
+      if (guBtn) openDrawer(guBtn.dataset.gu);
+    });
+
+    // 구 색인 (?gu= 링크) — 새로고침 없이 드로어
+    $("#gu-index-grid").addEventListener("click", (e) => {
+      const a = e.target.closest("a[href]");
+      if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      const href = a.getAttribute("href") || "";
+      if (!href.startsWith("?gu=")) return;
+      let gu = href.slice(4);
+      try { gu = decodeURIComponent(gu); } catch (err) { /* ignore */ }
+      if (guData(gu)) {
+        e.preventDefault();
+        openDrawer(gu);
+      }
+    });
+
+    // 드로어
     $("#drawer-close").addEventListener("click", closeDrawer);
     $("#drawer-backdrop").addEventListener("click", closeDrawer);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.drawer) closeDrawer(); });
+    $("#drawer").addEventListener("click", (e) => {
+      const act = e.target.closest("[data-drawer-act='check']");
+      if (act) {
+        const gu = act.dataset.gu;
+        setChecklistGu(gu);
+        closeDrawer();
+        toast(`${gu} 체크리스트를 열었어요.`);
+        $("#checklist").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
 
-    $("#hero-share").addEventListener("click", () => downloadShareCard());
+    // 모바일 하단 내비 active
+    $$(".mobile-nav a").forEach((a) => a.addEventListener("click", () => {
+      $$(".mobile-nav a").forEach((x) => x.classList.remove("is-active"));
+      a.classList.add("is-active");
+    }));
+
+    // 다시 시도
+    $("#retry-btn").addEventListener("click", () => { boot(); });
   }
 
   /* ───────────────────────── BOOT ───────────────────────── */
   async function boot() {
-    const res = await fetch("data/data.json");
-    if (!res.ok) throw new Error("data.json load failed: " + res.status);
-    state.data = await res.json();
-    readUrl();
-    fillMeta();
-    renderPersonaBar();
-    renderSummary();
-    renderMatrix();
-    renderPicks();
-    renderQuestions();
-    renderScoreTable();
-    renderSources();
-    fillDuelSelects();
-    bind();
-    // 초기 모드 반영
-    $$("#persona-bar .persona-btn").forEach((b) => {
-      const on = b.dataset.mode === state.mode;
-      b.classList.toggle("is-active", on);
-      b.setAttribute("aria-selected", on ? "true" : "false");
-    });
-    renderRanking({ animate: false });
-    renderDuel();
-    document.documentElement.dataset.ready = "1";
+    hideBootError();
+    renderSkeletons();
+    bindOnce();
+    try {
+      const res = await fetch("data/data.json", { cache: "no-store" });
+      if (!res.ok) throw new Error("data.json HTTP " + res.status);
+      const data = await res.json();
+      if (!data || !data.gu || !data.personas || !Array.isArray(data.aiSeoulOrder)) throw new Error("data.json 형식 오류");
+      state.data = data;
+      buildDerived();
+      initStateFromStorageAndUrl();
+      fillMeta();
+      buildWeekSelects();
+      renderDiag();
+      renderResult();
+      renderWeekly();
+      renderPersonaBar();
+      syncPersonaBar();
+      renderRanking({ animate: false });
+      renderSummary();
+      renderChecklist();
+      renderScoreTable();
+      fillDuelSelects();
+      renderDuel();
+      renderMatrix();
+      renderPicks();
+      renderQuestions();
+      renderSources();
+      renderBasketBar();
+      renderBasketCompare();
+      updateUrl();
+      document.documentElement.dataset.ready = "1";
+      if (state.pendingGu) {
+        const g = state.pendingGu;
+        state.pendingGu = null;
+        openDrawer(g, { fromUrl: true });
+      }
+    } catch (err) {
+      console.error("[genrank] 데이터 로드 실패:", err);
+      showBootError();
+    }
   }
 
-  boot().catch((err) => {
-    console.error(err);
-    document.body.insertAdjacentHTML("afterbegin", '<p style="padding:20px;background:#fbe6df;color:#8a2c18;font-weight:700">데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>');
-  });
+  captureBaseMeta();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
 })();
