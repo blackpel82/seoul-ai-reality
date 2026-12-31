@@ -1,0 +1,65 @@
+name: weekly-refresh
+
+# GenRank 주간 순위 자동 갱신 (매주 월요일 08:00 KST = 일요일 23:00 UTC)
+#   1) GenRank API v2 에서 새 에디션 스냅샷 수집 (secrets.GENRANK_API_KEY)
+#   2) data/data.json 재생성 (GenRank + 공공 통계 4종)
+#   3) 정적 HTML 재생성 — index.html, gu/*.html 25개, sitemap.xml (Playwright Chromium 프리렌더)
+#   4) 새 주 데이터로 바뀐 파일이 있을 때만 main 브랜치에 자동 커밋 → GitHub Pages 자동 배포
+#
+# 준비: 저장소 Settings → Secrets and variables → Actions 에 GENRANK_API_KEY 를 등록한다.
+#       (API 키는 이 워크플로우의 env 로만 전달되고 저장소·화면·로그에 기록되지 않는다)
+
+on:
+  schedule:
+    - cron: "0 23 * * 0"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build deps (Playwright Chromium for static prerender)
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Fetch GenRank API v2 snapshot
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+        run: python scripts/fetch_genrank.py --force
+
+      - name: Build data/data.json (GenRank + public statistics)
+        run: python scripts/build_data.py
+
+      - name: Rebuild static pages (index.html, gu/*.html, sitemap.xml)
+        run: python scripts/build_static_v3.py
+
+      - name: Commit and push only if the new week changed something
+        run: |
+          git config user.name "genrank-weekly-refresh"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/data.json index.html gu sitemap.xml
+          if git diff --cached --quiet; then
+            echo "변경 없음 — 새 주 에디션이 아직 공개되지 않았거나 순위 변동이 없습니다."
+            exit 0
+          fi
+          WEEK=$(python -c "import json;print(json.load(open('data/data.json'))['meta']['genrank']['weekStart'])")
+          git commit -m "chore(data): GenRank ${WEEK} 주 자동 갱신 — 정적 HTML·구별 페이지 재생성"
+          git push
