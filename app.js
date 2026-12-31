@@ -1,11 +1,14 @@
 /* =====================================================================
-   동네 현실 판독기 v2 — app.js
+   동네 현실 판독기 v3 — app.js (정적 미리렌더 HTML 위에 하이드레이션)
    데이터: data/data.json (GenRank API v2 응답 + 공공 통계 4종)
    - 히어로 첫 화면 진단(누구랑·예산) → 맞춤 동네 3곳 + 체크리스트
    - 실제 8주 히스토리 기반 측정 주 선택 + 주간 변동 리포트
    - 이사·계약 전 3분 체크리스트 (localStorage 저장 · 텍스트 복사)
    - 찜 최대 3곳 비교 바구니 · 1:1 맞대결 · 공유 URL(?mode=&gu=&cmp=)
-   - ?gu=구이름 / #gangdong 딥링크 + 동적 title·description
+   - 첫 HTML(index.html·gu/*.html)은 scripts/build_static_v3.py 가 미리 렌더한 정적 문서.
+     이 스크립트는 그 위에 조건 선택·필터·찜·체크리스트·드로어 인터랙션만 입힌다.
+   - 데이터는 index.html 안의 <script id="genrank-data" type="application/json"> 에서 읽고,
+     없으면 data/data.json 을 fetch 한다. (로딩·오류 문구는 이 파일의 런타임에만 존재)
    ===================================================================== */
 (function () {
   "use strict";
@@ -43,15 +46,33 @@
     "serpapi/google-ai-overview": "구글<br>개요",
     "serpapi/naver-ai-mode": "네이버<br>탭",
   };
+  /* 단색 인라인 SVG 선 아이콘 (stroke 1.7) — 이모지 아이콘 없음 */
+  const ICON_PATHS = {
+    price: '<path d="M20 12l-8 8-9-9V3h8l9 9z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
+    registry: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/>',
+    gap: '<circle cx="12" cy="12" r="9"/><path d="M8.5 8l3.5 4 3.5-4"/><path d="M8 12.5h8"/><path d="M8 15.5h8"/><path d="M12 12v5.5"/>',
+    school: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13v-4"/>',
+    night: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+    station: '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14"/><circle cx="9" cy="13.5" r="1"/><circle cx="15" cy="13.5" r="1"/><path d="M8 21l2-3.5M16 21l-2-3.5"/>',
+    cost: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+    ai: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4"/><circle cx="12" cy="3" r="1"/><circle cx="9.5" cy="13" r="1"/><circle cx="15.5" cy="13" r="1"/><path d="M9.5 16.5h5"/>',
+    home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+    heart: '<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.5a4.3 4.3 0 0 1 7.5 2.8c0 5.6-7.5 10.2-7.5 10.2z"/>',
+    spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  };
+  function ico(name, size) {
+    const sz = size || 16;
+    return `<svg class="ico" viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ""}</svg>`;
+  }
   const CHECK_META = {
-    price: { icon: "🏷️", title: "실거래가 비교" },
-    registry: { icon: "📄", title: "등기부등본 권리관계" },
-    gap: { icon: "💰", title: "갭·전세가율 계산" },
-    school: { icon: "🎒", title: "학군·통학 동선 실측" },
-    night: { icon: "🌙", title: "야간 귀가 치안 확인" },
-    station: { icon: "🚇", title: "지하철 도보 실측" },
-    cost: { icon: "🧾", title: "초기 자금 총액 계산" },
-    ai: { icon: "🤖", title: "AI 추천 교차 확인" },
+    price: { icon: "price", title: "실거래가 비교" },
+    registry: { icon: "registry", title: "등기부등본 권리관계" },
+    gap: { icon: "gap", title: "갭·전세가율 계산" },
+    school: { icon: "school", title: "학군·통학 동선 실측" },
+    night: { icon: "night", title: "야간 귀가 치안 확인" },
+    station: { icon: "station", title: "지하철 도보 실측" },
+    cost: { icon: "cost", title: "초기 자금 총액 계산" },
+    ai: { icon: "ai", title: "AI 추천 교차 확인" },
   };
   const CHECK_ORDER = {
     parent: ["school", "night", "price", "registry", "gap", "station", "cost", "ai"],
@@ -67,6 +88,11 @@
     용산구: "yongsan", 은평구: "eunpyeong", 종로구: "jongno", 중구: "jung", 중랑구: "jungnang",
   };
   const HASH_TO_GU = Object.keys(GU_HASH).reduce((o, g) => { o[GU_HASH[g]] = g; return o; }, {});
+  function guPageHref(gu) { return "gu/" + (GU_HASH[gu] || "") + ".html"; }
+  function guPageUrl(gu) {
+    const base = (BASE_META.canonical || location.href).split("?")[0].split("#")[0].replace(/\/+$/, "");
+    return base + "/gu/" + (GU_HASH[gu] || "") + ".html";
+  }
   const BUDGET = {
     sale: { min: 5, max: 30, step: 0.5, def: 15, label: "매매", field: "saleEok", hint: "평균 매매가 기준" },
     jeonse: { min: 3, max: 12, step: 0.5, def: 7, label: "전세", field: "jeonseEok", hint: "순수 전세 평균가 기준" },
@@ -77,6 +103,7 @@
     checks: "genrank_v2_checks",
     checklistGu: "genrank_v2_checklist_gu",
     week: "genrank_v2_week",
+    recent: "genrank_v3_recent",
   };
 
   /* ───────── localStorage 안전 래퍼 ───────── */
@@ -285,7 +312,7 @@
     opts = opts || {};
     const on = state.basket.includes(gu);
     const compact = !!opts.compact;
-    return `<button class="heart-btn ${compact ? "compact" : ""} ${on ? "is-on" : ""}" type="button" data-heart="${esc(gu)}" aria-pressed="${on}" aria-label="${esc(gu)} 찜하기 (최대 3곳)"><span class="h-ic" aria-hidden="true">${on ? "♥" : "♡"}</span>${compact ? "" : `<span class="h-tx">${on ? "찜함" : "찜"}</span>`}</button>`;
+    return `<button class="heart-btn ${compact ? "compact" : ""} ${on ? "is-on" : ""}" type="button" data-heart="${esc(gu)}" aria-pressed="${on}" aria-label="${esc(gu)} 찜하기 (최대 3곳)"><span class="h-ic" aria-hidden="true">${ico("heart", compact ? 20 : 16)}</span>${compact ? "" : `<span class="h-tx">${on ? "찜함" : "찜"}</span>`}</button>`;
   }
 
   function refreshHearts() {
@@ -294,8 +321,6 @@
       const on = state.basket.includes(gu);
       btn.classList.toggle("is-on", on);
       btn.setAttribute("aria-pressed", on ? "true" : "false");
-      const ic = btn.querySelector(".h-ic");
-      if (ic) ic.textContent = on ? "♥" : "♡";
       const tx = btn.querySelector(".h-tx");
       if (tx) tx.textContent = on ? "찜함" : "찜";
     });
@@ -330,11 +355,10 @@
     setMeta("name", "description", desc);
     setMeta("property", "og:title", title);
     setMeta("property", "og:description", desc);
-    setMeta("property", "og:url", prodGuUrl(gu));
+    setMeta("property", "og:url", guPageUrl(gu));
     setMeta("name", "twitter:title", title);
     setMeta("name", "twitter:description", desc);
-    const link = $('link[rel="canonical"]');
-    if (link) link.setAttribute("href", prodGuUrl(gu));
+    /* v3: 구별 전용 정적 페이지가 생겨 canonical 은 메인 주소를 그대로 둔다 */
   }
   function resetMeta() {
     if (!BASE_META.title) return;
@@ -370,8 +394,18 @@
     document.documentElement.dataset.ready = "";
   }
   function showBootError() {
-    const el = $("#boot-error");
-    if (el) el.hidden = false;
+    let el = $("#boot-error");
+    if (!el) {
+      /* 오류 안내는 정적 HTML 본문에 두지 않고, 데이터 로드가 실제로 실패했을 때만 이 스크립트가 만든다. */
+      el = document.createElement("div");
+      el.id = "boot-error"; el.className = "boot-error"; el.setAttribute("role", "alert");
+      el.innerHTML = '<strong>데이터를 불러오지 못했어요.</strong><p>인터넷 연결을 확인한 뒤 <b>다시 시도</b>를 눌러 주세요. 문제가 계속되면 잠시 후 새로고침해 주세요.</p><button class="btn btn-primary" id="retry-btn" type="button">다시 시도</button>';
+      const main = document.querySelector("main") || document.body;
+      main.insertBefore(el, main.firstChild);
+      const rb = el.querySelector("#retry-btn");
+      if (rb) rb.addEventListener("click", () => { boot(); });
+    }
+    el.hidden = false;
     document.documentElement.dataset.ready = "error";
     ["#result-summary", "#result-cards", "#movers-strip", "#weekly-list", "#rank-list", "#weekly-insight"].forEach((id) => {
       const x = $(id); if (x) x.setAttribute("aria-busy", "false");
@@ -489,12 +523,12 @@
     const co = view.cheapestOutside;
     const cfg = view.cfg;
     if (!co) {
-      return `<div class="empty-state"><div class="es-ic" aria-hidden="true">🏠</div><h3>조건에 맞는 동네가 없어요</h3><p>예산을 넓히거나 조건을 초기화해 보세요.</p><div class="es-actions"><button class="btn btn-primary" type="button" data-empty-act="reset">조건 초기화</button></div></div>`;
+      return `<div class="empty-state"><div class="es-ic" aria-hidden="true">${ico("home", 40)}</div><h3>조건에 맞는 동네가 없어요</h3><p>예산을 넓히거나 조건을 초기화해 보세요.</p><div class="es-actions"><button class="btn btn-primary" type="button" data-empty-act="reset">조건 초기화</button></div></div>`;
     }
     const newB = widenBudget(co.price);
     const add = Math.round((newB - view.budget) * 10) / 10;
     return `<div class="empty-state" id="result-empty">
-      <div class="es-ic" aria-hidden="true">🏠</div>
+      <div class="es-ic" aria-hidden="true">${ico("home", 40)}</div>
       <h3>이 예산 안에는 맞는 동네가 없어요</h3>
       <p>예산을 조금 넓히면 <b>${esc(co.r.gu)}</b>(평균 ${cfg.label}가 ${co.price.toFixed(1)}억)부터 들어와요. 지금 예산 ${fmtBudget(view.budget)}억 → <b>${fmtBudget(newB)}억</b>으로 넓혀 보세요.</p>
       <div class="es-actions">
@@ -673,7 +707,7 @@
     // 데이터 범위 안내 (정직 표기)
     const note = $("#weekly-note");
     if (info.isLatest) {
-      note.innerHTML = `<b>읽는 법</b> · ${state.week} 최신 주는 25개 구 전체의 전국 순위와 전주 순위(<code>previous_rank</code>)가 GenRank 원본에 있습니다. 전주 순위가 ${state.totalEntities + 1}(전체 ${state.totalEntities}개 지역 밖)이면 변동 수치 대신 <b>신규 진입</b>으로 표시합니다. 8주 히스토리(2026-11-08~)는 추적 대상 ${state.tracked.length}개 구만 제공되어, 과거 주를 고르면 그 ${state.tracked.length}개 구만 표시합니다.`;
+      note.innerHTML = `<b>읽는 법</b> · ${state.week} 최신 주는 25개 구 전체의 전국 순위와 전주 순위(<code>previous_rank</code>)가 GenRank 원본에 있습니다. 전주 순위가 ${state.totalEntities + 1}(전체 ${state.totalEntities}개 지역 밖)이면 변동 수치 대신 <b>신규 진입</b>으로 표시합니다. 8주 히스토리(${state.weeks[0]}~)는 추적 대상 ${state.tracked.length}개 구만 제공되어, 과거 주를 고르면 그 ${state.tracked.length}개 구만 표시합니다.`;
     } else {
       note.innerHTML = `<b>데이터 범위</b> · ${state.week} 주는 GenRank 8주 히스토리 추적 대상 <b>${state.tracked.length}개 구</b>의 전국 순위만 원본에 있습니다. 추적 대상이 아닌 ${state.untracked.length}개 구(${state.untracked.join("·")})는 이 주 순위 데이터가 없어 표시하지 않았습니다.${info.prevWeek ? "" : " 첫 측정 주라 직전 주 순위가 없어 변동(▲/▼)은 비워 두었습니다."}`;
     }
@@ -740,7 +774,7 @@
     const d = state.data;
     const el = $("#persona-bar");
     const items = [
-      `<button class="persona-btn persona-ai" role="tab" data-mode="ai" aria-selected="false"><strong>AI 추천 그대로</strong><small>GenRank 순위 · 선택한 측정 주</small></button>`,
+      `<button class="persona-btn persona-ai" role="tab" data-mode="ai" aria-selected="false"><strong>${ico("spark", 15)}AI 추천 그대로</strong><small>GenRank 순위 · 선택한 측정 주</small></button>`,
     ].concat(PERSONA_ORDER.map((pid) => {
       const p = d.personas[pid];
       return `<button class="persona-btn" role="tab" data-mode="${pid}" aria-selected="false"><strong>${esc(p.label)}</strong><small>${esc(p.desc.split(" · ").map((x) => x.replace(/%/g, "")).join(" · "))}</small></button>`;
@@ -1091,7 +1125,7 @@
         <input type="checkbox" id="ck-${it.id}" data-check-id="${it.id}" ${checks[it.id] ? "checked" : ""}>
         <label class="ci-box" for="ck-${it.id}" aria-label="${esc(it.title)} 체크"></label>
         <label class="ci-body" for="ck-${it.id}">
-          <span class="ci-title"><span class="ci-no">${i + 1}</span><span class="ci-ic" aria-hidden="true">${it.icon}</span>${esc(it.title)}</span>
+          <span class="ci-title"><span class="ci-no">${i + 1}</span><span class="ci-ic" aria-hidden="true">${ico(it.icon, 15)}</span>${esc(it.title)}</span>
           <span class="ci-text">${esc(it.text)}</span>
         </label>
       </li>`).join("");
@@ -1099,7 +1133,10 @@
     if (grLink) grLink.href = g.genrank.url;
     const dbtn = $("#check-drawer");
     if (dbtn) dbtn.dataset.gu = gu;
+    const plink = $("#check-page");
+    if (plink) plink.href = guPageHref(gu);
     updateCheckProgress(gu);
+    renderResume();
   }
 
   function checklistText(gu) {
@@ -1444,6 +1481,53 @@
     $("#stat-questions").textContent = d.meta.genrank.questions;
     $("#stat-models").textContent = d.meta.counts.models + "곳";
     $("#issue-tag").textContent = `${d.meta.genrank.weekStart} 주 · v${d.meta.genrank.methodologyVersion}`;
+    $$(".js-week").forEach((el) => { el.textContent = d.meta.genrank.weekStart; });
+    $$(".js-method").forEach((el) => { el.textContent = d.meta.genrank.methodologyVersion; });
+    const first = (d.gu[d.aiSeoulOrder[0]].history || []).filter((h) => h.rank != null)[0];
+    $$(".js-hist-first").forEach((el) => { el.textContent = first ? first.week : d.meta.genrank.weekStart; });
+  }
+
+  /* ───────────────────────── 히어로 헤드라인 · 다시 보기 (재방문 이유) ───────────────────────── */
+  function renderHeadlines() {
+    const el = $("#hero-headlines");
+    if (!el || !state.data) return;
+    const items = [];
+    const gk = guData("관악구");
+    if (gk) {
+      const p = personaResult("parent", "관악구"), w = personaResult("worker", "관악구");
+      items.push(`<div class="headline-item"><span class="tag tag-coral">AI 거품 주의</span><p><strong>AI 서울 ${gk.aiSeoulRank}위 관악구</strong>가 학부모 기준 <b>${p ? p.rank + "위" : "—"}</b>, 직장인 기준 <b>${w ? w.rank + "위" : "—"}</b>로 밀려났습니다. 사설학원 ${nf(gk.reality.school.academies)}곳(${gk.reality.school.rank}위)·지하철역 ${gk.reality.transit.stations}개(${gk.reality.transit.rank}위).</p></div>`);
+    }
+    const gd = guData("도봉구");
+    if (gd) {
+      const v = personaResult("value", "도봉구");
+      items.push(`<div class="headline-item"><span class="tag tag-emerald">숨은 알짜</span><p><strong>도봉구</strong>는 AI 서울 ${gd.aiSeoulRank}위였지만 전세·가성비 기준 <b>${v ? v.rank + "위" : "—"}</b>. 3.3㎡당 ${nf(gd.reality.price.perPyeong)}만원(서울 ${gd.reality.price.cheapRank}위 저렴)입니다.</p></div>`);
+    }
+    const ga = guData("강동구");
+    if (ga) {
+      const p = personaResult("parent", "강동구");
+      items.push(`<div class="headline-item"><span class="tag tag-ink">AI와 현실 대조</span><p><strong>강동구</strong>는 AI 서울 ${ga.aiSeoulRank}위 → 학부모 기준 <b>${p ? p.rank + "위" : "—"}</b>${p && p.change > 0 ? ` (▲${p.change})` : ""} · 치안 서울 <b>${ga.reality.safety.rank}위</b>(10만명당 ${nf(ga.reality.safety.crimePer100k)}건).</p></div>`);
+    }
+    el.innerHTML = items.join("");
+  }
+
+  function renderResume() {
+    const el = $("#resume-row");
+    if (!el || !state.data) return;
+    const parts = [];
+    const all = getChecksAll();
+    Object.keys(all).forEach((g) => {
+      if (!guData(g) || !all[g] || typeof all[g] !== "object") return;
+      const done = checklistItems(g).filter((it) => all[g][it.id]).length;
+      if (done > 0) parts.push(`<button class="resume-chip" type="button" data-resume-gu="${esc(g)}">이어서 하기 · <b>${esc(g)}</b> 체크리스트 ${done}/8</button>`);
+    });
+    const recent = lsGet(LS_KEY.recent, []);
+    if (Array.isArray(recent)) {
+      recent.filter((g) => guData(g)).slice(0, 3).forEach((g) => {
+        parts.push(`<a class="resume-chip" href="${guPageHref(g)}">최근 본 동네 · <b>${esc(g)}</b></a>`);
+      });
+    }
+    el.hidden = !parts.length;
+    el.innerHTML = parts.length ? `<span class="rs-label">다시 보기</span>${parts.join("")}` : "";
   }
 
   /* ───────────────────────── DRAWER ───────────────────────── */
@@ -1533,6 +1617,7 @@
         <p class="dr-ai-line"><span class="wk-badge">${state.latestWeek} 주</span> AI 추천: GenRank 전국 <b>${gr.rank}위</b> (서울 ${g.aiSeoulRank}위) · 점수 ${gr.score} · ${esc(prevTxt)} · <a href="${esc(gr.url)}" target="_blank" rel="noopener">GenRank 원문 ↗</a></p>
         <div class="dr-actions">
           <button class="btn btn-primary btn-sm" type="button" data-drawer-act="check" data-gu="${esc(guName)}">이 동네 체크리스트 만들기</button>
+          <a class="btn btn-ghost btn-sm" href="${guPageHref(guName)}">${esc(guName)} 전용 페이지</a>
           ${heartBtn(guName)}
         </div>
       </div>
@@ -1573,7 +1658,11 @@
     if (!state.data || !guData(guName)) return;
     opts = opts || {};
     state.drawer = guName;
+    const rec = lsGet(LS_KEY.recent, []).filter((g) => g && g !== guName);
+    rec.unshift(guName);
+    lsSet(LS_KEY.recent, rec.slice(0, 4));
     renderDrawer(guName);
+    renderResume();
     const drawer = $("#drawer"), bd = $("#drawer-backdrop");
     drawer.hidden = false; bd.hidden = false;
     requestAnimationFrame(() => { drawer.classList.add("is-open"); bd.classList.add("is-open"); });
@@ -1912,18 +2001,13 @@
       if (guBtn) openDrawer(guBtn.dataset.gu);
     });
 
-    // 구 색인 (?gu= 링크) — 새로고침 없이 드로어
-    $("#gu-index-grid").addEventListener("click", (e) => {
-      const a = e.target.closest("a[href]");
-      if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-      const href = a.getAttribute("href") || "";
-      if (!href.startsWith("?gu=")) return;
-      let gu = href.slice(4);
-      try { gu = decodeURIComponent(gu); } catch (err) { /* ignore */ }
-      if (guData(gu)) {
-        e.preventDefault();
-        openDrawer(gu);
-      }
+    // 최근 본 동네 · 이어서 하기 칩
+    const resumeEl = $("#resume-row");
+    if (resumeEl) resumeEl.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-resume-gu]");
+      if (!b) return;
+      setChecklistGu(b.dataset.resumeGu);
+      $("#checklist").scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     // 드로어
@@ -1947,19 +2031,28 @@
       a.classList.add("is-active");
     }));
 
-    // 다시 시도
-    $("#retry-btn").addEventListener("click", () => { boot(); });
+    // 다시 시도 버튼은 오류 카드가 실제로 만들어질 때 showBootError() 가 연결한다.
   }
 
   /* ───────────────────────── BOOT ───────────────────────── */
+  async function loadData() {
+    /* 정적 빌드가 index.html 안에 넣어 둔 데이터 스냅샷을 먼저 쓴다(네트워크 요청 0). 없으면 data.json fetch. */
+    const tag = document.getElementById("genrank-data");
+    if (tag && tag.textContent && tag.textContent.length > 100) {
+      return JSON.parse(tag.textContent);
+    }
+    const res = await fetch("data/data.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("data.json HTTP " + res.status);
+    return res.json();
+  }
+
   async function boot() {
     hideBootError();
-    renderSkeletons();
+    const alreadyRendered = !!document.querySelector("#result-cards .res-card, #result-cards .empty-state");
+    if (!alreadyRendered) renderSkeletons();
     bindOnce();
     try {
-      const res = await fetch("data/data.json", { cache: "no-store" });
-      if (!res.ok) throw new Error("data.json HTTP " + res.status);
-      const data = await res.json();
+      const data = await loadData();
       if (!data || !data.gu || !data.personas || !Array.isArray(data.aiSeoulOrder)) throw new Error("data.json 형식 오류");
       state.data = data;
       buildDerived();
@@ -1967,6 +2060,7 @@
       fillMeta();
       buildWeekSelects();
       renderDiag();
+      renderHeadlines();
       renderResult();
       renderWeekly();
       renderPersonaBar();
@@ -1983,6 +2077,7 @@
       renderSources();
       renderBasketBar();
       renderBasketCompare();
+      renderResume();
       updateUrl();
       document.documentElement.dataset.ready = "1";
       if (state.pendingGu) {
@@ -1995,6 +2090,23 @@
       showBootError();
     }
   }
+
+  /* 정적 빌드 스크립트(build_static_v3.py)가 구별 전용 페이지를 만들 때 쓰는 읽기 전용 API */
+  window.GENRANK_V3 = {
+    slug: (gu) => GU_HASH[gu] || "",
+    checklistFor: (gu) => {
+      const items = checklistItems(gu);
+      const p = state.data.personas[state.persona];
+      const cfg = BUDGET[state.budgetType];
+      return {
+        title: `${gu} 이사·계약 전 체크리스트`,
+        sub: `조건: <b>${esc(p.label)}</b> · ${cfg.label} 예산 <b>${fmtBudget(curBudget())}억</b> 이하 · GenRank <b>${state.latestWeek} 주</b> · 항목 속 숫자는 모두 실제 공공 통계·GenRank 값입니다.`,
+        items: items.map((it) => ({ id: it.id, icon: it.icon, title: it.title, text: it.text })),
+        itemsHtml: items.map((it, i) => `<li class="check-item">\n        <input type="checkbox" id="ck-${it.id}" data-check-id="${it.id}">\n        <label class="ci-box" for="ck-${it.id}" aria-label="${esc(it.title)} 체크"></label>\n        <label class="ci-body" for="ck-${it.id}">\n          <span class="ci-title"><span class="ci-no">${i + 1}</span><span class="ci-ic" aria-hidden="true">${ico(it.icon, 15)}</span>${esc(it.title)}</span>\n          <span class="ci-text">${esc(it.text)}</span>\n        </label>\n      </li>`).join(""),
+        text: checklistText(gu),
+      };
+    },
+  };
 
   captureBaseMeta();
   if (document.readyState === "loading") {
