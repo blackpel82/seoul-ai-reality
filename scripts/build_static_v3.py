@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """
-GenRank 동네 현실 판독기 v3 — 정적 미리렌더 빌드 스크립트
+GenRank 동네 현실 판독기 v4 — 정적 미리렌더 빌드 스크립트
 
   입력 : index.template.html · data/data.json · app.js · styles.css
-  출력 : index.html                 (홈 + 기본 조건 추천 3곳 + 주간 변동 Top 3 + 체크리스트 8항목
-                                     + 25개 구 성적표 + GenRank 원문 링크 + 구별 페이지 링크 25개)
+  출력 : index.html                 (홈 + 기본 조건 추천 3곳 + v4 AI 편향·성향 해부(#ai-bias, 질문 탭·
+                                     최애·무시 히트맵·성향 맞춤 AI) + v4 368계단 역주행(#ai-surge,
+                                     인라인 SVG 8주 차트·추적 14개 구 전체) + 주간 변동 Top 3
+                                     + 체크리스트 8항목 + 25개 구 성적표 + GenRank 원문 링크 + 구별 페이지 링크 25개)
          gu/{slug}.html × 25       (서울 자치구 전용 정적 페이지 — 고유 title/description/og/canonical)
          sitemap.xml               (홈 + 25개 구 = 26개 정적 URL)
 
@@ -380,7 +382,7 @@ def build_sitemap(data):
         )
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-            f'  <!-- GenRank 동네 현실 판독기 v3 — 정적 URL {len(rows)}개 (홈 1 + 서울 25개 구 전용 페이지). '
+            f'  <!-- GenRank 동네 현실 판독기 v4 — 정적 URL {len(rows)}개 (홈 1 + 서울 25개 구 전용 페이지). '
             f'GenRank 에디션 {week} 기준, build_static_v3.py 생성 -->\n'
             + "\n".join(rows) + "\n</urlset>\n")
 
