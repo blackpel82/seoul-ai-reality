@@ -117,7 +117,7 @@ SOURCES = {
     "genrank": {
         "name": "GenRank.com API v2 — 동네 및 주거 지역(places-realestate)",
         "detail": "AI 서비스 6곳(GPT-6 Luna, 네이버 AI 브리핑, Claude Haiku 5.5, Gemini 3.5 Flash-Lite, 구글 AI 개요, 네이버 AI 탭) 응답 분석",
-        "asOf": "에디션 2026-12-27 (주차 2026-53), 방법론 v7.3",
+        "asOf": "에디션 {week} — 방법론 v{method}".format(week="__WEEK__", method="__METHOD__"),
         "url": "https://www.genrank.com/ko-kr/c/places-realestate",
     },
 }
@@ -295,25 +295,25 @@ def main():
     # ── 페르소나별 현실 점수 ────────────────────────────────────────
     personas = {
         "parent": {
-            "id": "parent", "label": "👨‍👩‍👧 중·고등 학부모", "short": "학부모",
+            "id": "parent", "label": "중·고등 학부모", "short": "학부모",
             "desc": "학군(학원가) 45% · 치안 25% · 교통 15% · 집값 부담 15%",
             "weights": {"school": 45, "safety": 25, "transit": 15, "price": 15},
             "basis": "학군은 사설학원 수, 치안은 인구 10만 명당 범죄 건수, 교통은 지하철역 수, 집값 부담은 3.3㎡당 매매가(낮을수록 좋음) 기준",
         },
         "worker": {
-            "id": "worker", "label": "🧑‍💻 직장인 1인", "short": "직장인",
+            "id": "worker", "label": "직장인 1인", "short": "직장인",
             "desc": "교통 45% · 전세 부담 25% · 치안 15% · 학원가 15%",
             "weights": {"transit": 45, "jeonse": 25, "safety": 15, "school": 15},
             "basis": "교통은 지하철역 수, 전세 부담은 순수 전세 평균가(낮을수록 좋음), 치안은 인구 10만 명당 범죄 건수, 학원가는 사설학원 수 기준",
         },
         "value": {
-            "id": "value", "label": "💰 전세·가성비", "short": "전세·가성비",
+            "id": "value", "label": "전세·가성비", "short": "전세·가성비",
             "desc": "집값 부담 40% · 전세 부담 30% · 전세가율 15% · 교통 15%",
             "weights": {"price": 40, "jeonse": 30, "ratio": 15, "transit": 15},
             "basis": "집값 부담은 3.3㎡당 매매가, 전세 부담은 순수 전세 평균가(낮을수록 좋음), 전세가율은 전세÷매매(높을수록 갭이 작음), 교통은 지하철역 수 기준",
         },
         "safety": {
-            "id": "safety", "label": "🛡️ 치안·안심 최우선", "short": "치안",
+            "id": "safety", "label": "치안·안심 최우선", "short": "치안",
             "desc": "치안 60% · 교통 15% · 집값 부담 15% · 학원가 10%",
             "weights": {"safety": 60, "transit": 15, "price": 15, "school": 10},
             "basis": "치안은 인구 10만 명당 범죄 건수(낮을수록 좋음), 교통은 지하철역 수, 집값 부담은 3.3㎡당 매매가, 학원가는 사설학원 수 기준",
@@ -474,6 +474,10 @@ def main():
             ],
         },
     }
+
+    # 주간 자동 갱신 때 에디션·방법론 표기가 최신 주로 바뀌도록 동적 치환
+    _w = out["meta"]["genrank"]["weekStart"]; _m = out["meta"]["genrank"]["methodologyVersion"]
+    out["sources"] = json.loads(json.dumps(out["sources"], ensure_ascii=False).replace("__WEEK__", _w).replace("__METHOD__", _m))
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:

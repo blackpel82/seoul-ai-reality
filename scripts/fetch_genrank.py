@@ -86,14 +86,42 @@ def call(path):
     raise RuntimeError("gave up " + path)
 
 
+def fetch_rankings_all(force=False):
+    """전체 순위(473개 지역)를 limit=100 페이지로 나눠 받아 rankings_all.json 하나로 병합한다.
+    build_data.py 가 서울 25개 구의 전국 순위·전주 순위를 읽는 원본이다."""
+    fp = os.path.join(CACHE, "rankings_all.json")
+    if os.path.exists(fp) and os.path.getsize(fp) > 100 and not force:
+        print("skip rankings_all")
+        return
+    rows, offset, total = [], 0, None
+    while True:
+        data, info = call(f"/categories/places-realestate/rankings?language=ko&limit=100&offset={offset}")
+        batch = data.get("rankings") or []
+        total = int(data.get("total") or 0)
+        rows.extend(batch)
+        offset += len(batch)
+        print(f"  rankings_all offset {offset}/{total} quota_day={info.get('remaining_day')}", flush=True)
+        if not batch or offset >= total:
+            break
+        time.sleep(2.1)
+    if len(rows) < total:
+        raise RuntimeError(f"rankings_all: got {len(rows)} of {total}")
+    with open(fp, "w", encoding="utf-8") as f:
+        json.dump(rows, f, ensure_ascii=False)
+    print("ok rankings_all", len(rows), "rows")
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     force = "--force" in sys.argv
     if "--list" in sys.argv:
         for name, path in TARGETS:
             print(name, path)
+        print("rankings_all", "/categories/places-realestate/rankings?language=ko&limit=100&offset=0..N (전체 페이지 병합)")
         return
-    picked = [t for t in TARGETS if not args or t[0] in args]
+    if not args or "rankings_all" in args:
+        fetch_rankings_all(force)
+    picked = [t for t in TARGETS if (not args or t[0] in args) and t[0] != "rankings_all"]
     new = 0
     for name, path in picked:
         fp = os.path.join(CACHE, name + ".json")
