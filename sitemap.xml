@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <!-- GenRank 동네 현실 판독기 v3 — 정적 URL 26개 (홈 1 + 서울 25개 구 전용 페이지). GenRank 에디션 2026-12-27 기준, build_static_v3.py 생성 -->
+  <!-- GenRank 동네 현실 판독기 v4 — 정적 URL 26개 (홈 1 + 서울 25개 구 전용 페이지). GenRank 에디션 2026-12-27 기준, build_static_v3.py 생성 -->
   <url><loc>https://blackpel82.github.io/seoul-ai-reality/</loc><lastmod>2026-12-31</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>
   <url><loc>https://blackpel82.github.io/seoul-ai-reality/gu/gwanak.html</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://blackpel82.github.io/seoul-ai-reality/gu/nowon.html</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>

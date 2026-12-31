@@ -1,12 +1,43 @@
-# AI가 밀어준 동네, 진짜 살 만할까? — 서울 동네 현실 판독기 (v3 · 정적 미리렌더)
+# AI가 밀어준 동네, 진짜 살 만할까? — 서울 동네 현실 판독기 (v4 · 정적 미리렌더 + AI 편향·역주행 분석)
 
 > **전세 만기 D-30, AI가 추천한 동네에 계약금 넣기 직전이라면** — 누구랑 살지·예산만 고르세요.
 > 서울 25개 구 중 **내 조건 맞춤 동네 3곳**, **이사·계약 전 3분 체크리스트 8항목**, **주간 변동 리포트**가 바로 나옵니다.
+> v4 신규: **AI 6곳의 숨겨진 편향·성향 해부**(질문별 실제 응답 비교 · 최애·무시 히트맵 · 내 성향과 맞는 AI 1줄 요약)와 **8주 만에 368계단 뛴 AI 역주행 미스터리**(순수 인라인 SVG 차트)가 첫 화면 바로 아래에 있습니다.
 
 GenRank.com 개발·영상 공모전 2027 (개발 트랙) 출품작 · 참가번호 **1055** · 원진주
 원본 AI 추천 데이터: **GenRank.com — 동네 및 주거 지역 (`places-realestate`)**, 에디션 `2026-12-27`, 방법론 v7.3
 배포(라이브): **https://blackpel82.github.io/seoul-ai-reality/** · 저장소: https://github.com/blackpel82/seoul-ai-reality
 시연 영상: https://youtu.be/d_dOsK0VTCw · 쇼츠: https://youtube.com/shorts/hzsRAsZPYnQ
+
+---
+
+## 0-v4. v4 한눈에 — 새 반전 발견 3가지(모두 `data/data.json` 실제 값) + v3 심사평(52.2 / 80) 잔여 감점 보완
+
+### 신규 시그니처 ① 「AI 6곳의 숨겨진 편향·성향 해부」 (`#ai-bias`, 섹션 02)
+- **같은 질문, 완전히 다른 지도** — GenRank.com이 6개 AI에 던진 두 질문의 응답을 카드로 그대로 비교(질문 탭 2개, CSS 라디오라 JS 없이도 전환).
+  - 질문 1 `가장 살기 좋은 동네는 어디인가?`(질문 랭킹 87.5): **Claude Haiku 5.5** 응답 10곳 중 **5곳이 서울 25개 구 밖 해외 도시** — 코펜하겐(1위)·빈 (Vienna)(2위)·멜버른(3위)·시드니(4위)·취리히(5위). 같은 순위에 서울 구(강서구 화곡1동·서울 중구 명동·중구 신당5동·송파구 송파1동·마포구 서교동)가 공동 배치. **Gemini 3.5 Flash-Lite**는 1~4위가 세종시·경기 수원시·화성시·용인시(서울은 5위 서초구부터). **네이버 AI 탭**은 1위 광주 광산구 산월동·2위 여수 학동·3위 원주 무실동, 서울 밖 8곳/10곳. **네이버 AI 브리핑**은 1~4위 송파·서초구·성동구·마포(서울 핵심). **구글 AI 개요**는 1위 경기 과천시·2위 수원시(공동)·3위 남원시 등 서울 5곳/10곳. **GPT-6 Luna(가중치 25, 패널 최대)는 0곳** — 응답에서 동네를 특정하지 않았습니다.
+  - 질문 2 `가족이 살기 가장 좋은 동네는?`(67.5): **Gemini 3.5 Flash-Lite** 1~6위가 세종·수원·화성·하남·동탄·미사강변(서울 밖 6곳, 서울은 7위 송파부터). **Claude Haiku 5.5**는 서울 8곳/10곳(종로·강남·서초·송파·강서·노원·목동→양천·동작). **GPT-6 Luna·네이버 AI 탭은 0곳**.
+- **AI별 최애·무시 동네 히트맵** — `gu[name].matrix.cells` 실제 수치 13개 구 × 6개 AI = **78칸**(검수에서 data.json과 1:1 대조). 0회(무시) 칸 **15개**, 0은 빗금 회색, 구별 최다(최애) 칸은 굵은 테두리.
+  - 가장 갈린 구: **마포구 Gemini 3.5 Flash-Lite 12회 vs GPT-6 Luna 0회·네이버 AI 탭 0회(격차 12)** · 송파구 Gemini 11 vs GPT 0(11) · 성동구 Gemini 10 vs GPT 0·네이버 AI 탭 0(10).
+  - **은평구 Claude Haiku 5.5 8회 vs GPT-6 Luna 0·네이버 AI 브리핑 0·네이버 AI 탭 0**.
+  - **GPT-6 Luna가 한 번도 안 부른 구 7곳**: 마포·서초·송파·성동·양천·은평·강남.
+  - **6곳 모두 언급한 만장일치 4곳**: 관악(28회)·노원(35)·금천(15)·도봉(11). 구별 최다 언급 AI: Gemini 9개 구 · Claude 4개 구 · 구글 AI 개요 4개 구.
+  - GenRank 교차표(`matrix`, 측정 기간 2026-12-06~2026-12-27, 구별 시도 144회)가 **없는 12개 구**(강동·동작·영등포·성북·동대문·용산·중랑·강북·서대문·종로·광진·중구)는 **0으로 채우지 않고 표에서 제외**했다고 화면에 명시.
+- **내 성향과 맞는 AI 1줄 요약** — 조건 칩을 바꾸면 즉시 갱신. 히트맵 13개 구 중 성향 상위 5개 구에 대한 각 AI의 언급 횟수 합 기준: 학부모 → **Gemini 3.5 Flash-Lite 37회(5/5곳)**, 직장인 → Gemini 40회, 전세·가성비 → **Claude Haiku 5.5 23회**, 가장 안 맞는 쪽은 GPT-6 Luna(학부모 2/5곳·4회).
+
+### 신규 시그니처 ② 「8주 만에 368계단 뛴 'AI 역주행 미스터리'」 (`#ai-surge`, 섹션 03)
+- `gu[name].history`(2026-11-08~2026-12-27, 실제 8주)를 **순수 인라인 SVG 꺾은선 차트 5개**로 렌더(외부 차트 라이브러리 0, 무-JS HTML에서도 그대로 보임). 세로축은 전국 순위(위로 갈수록 상위).
+- **8주 변동폭 TOP 5**: **금천구 381위 → 13위 (▲368)** · **강서구 142위 → 12위 (▲130)** · **구로구 119위 → 15위 (▲104)** · **양천구 98위 → 11위 (▲87, 6주 측정** — 11-08·11-15는 원본에 없어 점을 찍지 않음) · **영등포구 12위 → 48위 (▼36)**.
+- 추적 14개 구 전체를 8주 전 → 이번 주 → 변화 → 측정 주 수 → GenRank 원문 링크로 나열. 히스토리가 없는 11개 구는 이름을 명시해 제외.
+- 핵심 메시지: *"집값·치안·학군 공공 통계는 그대로인데 AI 추천 순위만 8주 만에 수백 계단 뛰거나 떨어졌다. 그래서 AI 한 번 물어보고 계약금을 넣으면 위험합니다."* — 금천구 공공 통계(3.3㎡당 3,217만원·서울 2위 저렴 / 인구 10만 명당 범죄 4,015건·19위 / 사설학원 237곳·21위 / 지하철역 1개·25위)는 기준일이 고정된 값을 그대로 병기.
+- **히어로(첫 화면) 우측 훅 2줄**: `368계단 · 8주 만에 368계단 역주행 — 금천구 전국 381위 → 13위(AI 추천 순위만)` + `5곳 · 같은 질문에 Claude는 해외 도시? '살기 좋은 동네' 응답 10곳 중 5곳이 코펜하겐·빈·멜버른·시드니·취리히` — 기존 조건 진단 CTA·추천 3곳은 그대로.
+
+### v3 심사평 잔여 감점 3가지 보완
+| v3에서 지적된 것 | v4에서 바꾼 것 | 증빙 |
+|---|---|---|
+| **GenRank 연결 7.2** — "결과 옆 자료별 연결로 인정되는 링크 확인 안 됨" | 결과·발견 **바로 옆**에 GenRank 원문 링크 인라인 배치: 편향 질문 카드 옆 질문 원문 2개 · 히트맵 구 이름 13개 = 엔티티 원문 링크 · 역주행 TOP 5 카드·추적 14행 각각 구 엔티티 원문 · 카테고리 원문. `index.html` genrank.com `<a href>` **81 → 117개**(고유 32 = 카테고리 1 + 구 25 + 질문 6, 전부 `data.json`의 실제 URL임을 전수 검증, 가짜 슬러그 0) | `index.html`, `data/data.json`, `scripts/check_v4.py` |
+| **디자인 & 모바일 4.7** — 아이콘·모바일 완성도 지적 | UI 이모지 0 유지(인라인 SVG 선 아이콘·CSS 강도만). 신규 섹션 390×844 마감: 질문 탭 터치 타깃 76px · 히트맵 13행×7열이 390px 안에서 가로 스크롤 없이 표시(336/336px) · SVG 차트 카드 세로 1열 · 성향 요약 카드 360px 안 · 전체 가로 스크롤 0. 모바일 스크린샷 6장 저장소 포함 | `preview/v4_mobile_*.png` |
+| **안정성 7.5** — "빈 결과·느린 응답·오류가 제출된 코드에서 확인 안 됨" | README 4번에 구조 정리: ① 인라인 데이터 스냅샷으로 네트워크 0(즉시 렌더) ② `index.template.html` 폴백 경로: 데이터 대기 중 스켈레톤 + `aria-busy`, 실패 시 `app.js` `showBootError()`가 한국어 오류 카드와 **다시 시도** 버튼 런타임 생성 → 재요청 복구 ③ 빈 결과 카드(예산 넓히기·조건 초기화) ④ v4 신규 섹션도 `boot()`의 `try/catch` 안에서 렌더되고, 없는 matrix·history는 지어내지 않고 제외 안내. API 엔드포인트 5개(3번)·`weekly-refresh.yml` 주간 갱신(5번) | `index.template.html`, `app.js`, `.github/workflows/weekly-refresh.yml` |
 
 ---
 
@@ -56,13 +87,13 @@ GenRank.com의 `동네 및 주거 지역` 순위(473개 지역, AI 6곳 × 질�
   ```
   `index.html`은 데이터 스냅샷을 인라인으로 갖고 있어 네트워크 없이도 그대로 열립니다.
 
-### 정적 페이지 다시 만들기 (v3 빌드)
+### 정적 페이지 다시 만들기 (v4 빌드)
 ```bash
 cd app
 python3 scripts/build_static_v3.py
 # → index.html, gu/{slug}.html × 25, sitemap.xml 재생성
 ```
-- `scripts/build_static_v3.py`는 `index.template.html` + `data/data.json`을 Playwright(Chromium)로 한 번 렌더한 뒤 **DOM을 그대로 직렬화**해 정적 HTML을 만듭니다. 화면 마크업은 런타임 `app.js`와 100% 동일하고, 결과 HTML에서 JavaScript를 꺼도 모든 수치·링크가 그대로 보입니다.
+- `scripts/build_static_v3.py`(파일명은 v3 그대로, 내용은 v4 빌드)가 `index.template.html` + `data/data.json`을 Playwright(Chromium)로 한 번 렌더한 뒤 **DOM을 그대로 직렬화**해 정적 HTML을 만듭니다. 화면 마크업은 런타임 `app.js`와 100% 동일하고, 결과 HTML에서 JavaScript를 꺼도 v4 신규 섹션(편향 질문 탭·히트맵·SVG 차트·성향 요약)까지 모든 수치·링크가 그대로 보입니다.
 - 데이터를 처음부터 다시 받으려면(API 키는 환경변수로만):
   ```bash
   export GENRANK_API_KEY=...          # 절대 파일·저장소에 기록하지 않음
@@ -74,9 +105,9 @@ python3 scripts/build_static_v3.py
 ### 검수 스크립트
 ```bash
 # work/genrank-neighborhood 에서
-LD_LIBRARY_PATH=/workspace/.cache/chromelibs/usr/lib/x86_64-linux-gnu python3 scripts/check_v3.py
+LD_LIBRARY_PATH=/workspace/.cache/chromelibs/usr/lib/x86_64-linux-gnu python3 scripts/check_v4.py
 ```
-- 무-JS 원시 HTML 검수(34개) + Playwright 데스크톱 1440×900 / 모바일 390×844 검수(57개) = **91개 전부 통과**. 결과는 9번 항목.
+- 무-JS 원시 HTML 검수(v4 신규 25개 포함 64개) + Playwright 데스크톱 1440×900 / 모바일 390×844 검수(v4 신규 21개 포함 78개) = **142개 전부 통과**. 결과는 9번 항목. (v3 검수 스크립트 `scripts/check_v3.py` 91개도 그대로 보관)
 
 ---
 
@@ -116,6 +147,7 @@ LD_LIBRARY_PATH=/workspace/.cache/chromelibs/usr/lib/x86_64-linux-gnu python3 sc
 | **없는 주·구 데이터** | 지어내지 않고 "해당 주 데이터 없음 / 추적 대상 14개 구" 안내 문구로 대체 | `app.js` `weekInfo()` · `renderWeekly()` |
 | **localStorage 불가(시크릿 모드 등)** | 조건·찜·체크리스트 저장은 전부 `try/catch` 래퍼(`lsGet/lsSet`) — 저장이 안 돼도 앱은 그대로 동작 | `app.js` |
 | **API 쿼터·일시 오류(429/503)** | `fetch_genrank.py`가 `Retry-After`만큼 최대 5회 재시도, 실패 시 그 상태를 남기고 종료(워크플로우도 실패로 표시) | `scripts/fetch_genrank.py` |
+| **v4 신규 섹션 렌더 실패** | `renderBias()`·`renderSurge()`·`renderHeroHooks()` 모두 `boot()`의 `try/catch` 안에서 실행되어, 데이터 형식이 깨지면 런타임 오류 카드 + 다시 시도로 복구. 원본에 없는 matrix 12개 구·history 11개 구는 0으로 채우지 않고 제외 안내 | `app.js` `boot()`·`renderBias()`·`renderSurge()` |
 
 ---
 
@@ -129,18 +161,33 @@ LD_LIBRARY_PATH=/workspace/.cache/chromelibs/usr/lib/x86_64-linux-gnu python3 sc
 
 ---
 
-## 6. 화면 스크린샷 (저장소 포함)
+## 6. 화면 스크린샷 (저장소 포함 · v4)
 
-**데스크톱 1440×900 — 홈 (정적 미리렌더 첫 화면)**
-![v3 데스크톱 홈](preview/v3_desktop_home.png)
+**데스크톱 1440×900 — 홈 (히어로 훅 2줄 + 정적 미리렌더 첫 화면)**
+![v4 데스크톱 홈](preview/v4_desktop_home.png)
+
+**데스크톱 — 02 AI 6곳의 숨겨진 편향·성향 해부 (질문 1)**
+![v4 데스크톱 편향](preview/v4_desktop_bias.png)
+
+**데스크톱 — 최애·무시 히트맵 (13개 구 × 6개 AI)**
+![v4 데스크톱 히트맵](preview/v4_desktop_bias_heatmap.png)
+
+**데스크톱 — 03 8주 만에 368계단 뛴 AI 역주행 미스터리 (인라인 SVG 5개)**
+![v4 데스크톱 역주행](preview/v4_desktop_surge.png)
 
 **모바일 390×844 — 홈**
-![v3 모바일 홈](preview/v3_mobile_home.png)
+![v4 모바일 홈](preview/v4_mobile_home.png)
 
-**구별 전용 정적 페이지 — `gu/gangdong.html` (데스크톱)**
-![강동구 전용 페이지](preview/v3_gu_gangdong.png)
+**모바일 — 02 AI 편향 해부 (질문 탭)**
+![v4 모바일 편향](preview/v4_mobile_bias.png)
 
-추가: `preview/v3_mobile_gu_gangdong.png`(모바일 강동구 전용 페이지), `preview/v3_desktop_checklist.png`(체크리스트 8항목). 전체 길이 캡처와 드로어·이어서 하기·폴백 오류 화면은 검수 산출물(`work/genrank-neighborhood/preview/v3_*.png`)에 있습니다.
+**모바일 — 최애·무시 히트맵 (가로 스크롤 0)**
+![v4 모바일 히트맵](preview/v4_mobile_bias_heatmap.png)
+
+**모바일 — 03 역주행 카드 (SVG 차트)**
+![v4 모바일 역주행](preview/v4_mobile_surge_cards.png)
+
+추가 v4 캡처: `preview/v4_desktop_bias_q2.png`(질문 2 가족 응답), `preview/v4_mobile_bias_q2.png`, `preview/v4_mobile_surge.png`. v3 캡처(`preview/v3_*.png` — 구별 전용 페이지 `gu/gangdong.html`, 체크리스트 8항목)도 저장소에 그대로 있습니다. 전체 길이 캡처와 드로어·이어서 하기·폴백 오류 화면은 검수 산출물(`work/genrank-neighborhood/preview/v4_*.png`)에 있습니다.
 
 ---
 
@@ -156,22 +203,23 @@ LD_LIBRARY_PATH=/workspace/.cache/chromelibs/usr/lib/x86_64-linux-gnu python3 sc
 
 ---
 
-## 8. v3 정적 구조
+## 8. v4 정적 구조
 
 | 경로 | 내용 |
 |---|---|
-| `index.html` | v3 홈 — 정적 미리렌더(218K자). 기본 조건 결과 3곳·반전 요약·주간 변동 Top 3·체크리스트 8항목·25개 구 성적표 25행·GenRank 원문 링크 81개·`gu/*.html` 링크 25개·인라인 데이터 스냅샷(`<script id="genrank-data">`) |
+| `index.html` | v4 홈 — 정적 미리렌더(303KB). 히어로 훅 2줄(368계단·Claude 해외 도시)·기본 조건 결과 3곳·**02 AI 편향 해부(질문 패널 2개 응답 46+38곳·히트맵 78칸·성향 요약)**·**03 역주행(SVG 차트 5개·추적 14행)**·반전 요약·주간 변동 Top 3·체크리스트 8항목·25개 구 성적표 25행·GenRank 원문 링크 **117개**(고유 32)·`gu/*.html` 링크 25개·인라인 데이터 스냅샷(`<script id="genrank-data">`) |
 | `index.template.html` | 빌드 원본 템플릿(빈 컨테이너 골격). `build_static_v3.py`가 이걸 렌더해 `index.html`을 만듭니다 |
 | `gu/{slug}.html` × 25 | 구별 전용 정적 페이지 — 고유 `title`·`description`·`og:*`·`canonical`·JSON-LD, AI 순위·전주 변동·8주 추이 스파크라인·현실 지표 4종·판정·체크리스트 8항목(같은 `localStorage` 키로 메인과 진행률 공유)·GenRank 원문 11개·홈/인근 구 링크 |
-| `styles.css` | 서울 도시 매거진 톤 + v3 SVG 아이콘·구 페이지 스타일 |
-| `app.js` | 정적 HTML 위에 입히는 인터랙션(조건·예산·찜·맞대결·체크리스트·드로어·공유) + 폴백 로더·오류 카드 |
+| `styles.css` | 서울 도시 매거진 톤 + v3 SVG 아이콘·구 페이지 스타일 + v4 편향 탭·히트맵·SVG 차트·모바일 스타일 |
+| `app.js` | 정적 HTML 위에 입히는 인터랙션(조건·예산·찜·맞대결·체크리스트·드로어·공유) + v4 `renderBias()`·`renderSurge()`·`renderHeroHooks()`·`renderBiasMatch()` + 폴백 로더·오류 카드 |
 | `sitemap.xml` | 홈 + `gu/*.html` 25개 = **26개 정적 URL** |
 | `data/data.json` | GenRank 스냅샷 + 공공 통계 4종(키·원문 응답 없음) |
 | `scripts/fetch_genrank.py` | GenRank API v2 수집(`GENRANK_API_KEY` 환경변수만) — `rankings_all` 전체 페이지 병합 포함 |
 | `scripts/build_data.py` | 원본 + 공공 통계 → `data/data.json` |
-| `scripts/build_static_v3.py` | **v3 정적 미리렌더 빌드** — `index.html`, `gu/*.html`, `sitemap.xml` |
+| `scripts/build_static_v3.py` | **v4 정적 미리렌더 빌드** — `index.html`, `gu/*.html`, `sitemap.xml` |
 | `.github/workflows/weekly-refresh.yml` | 주간 자동 갱신 워크플로우 |
-| `preview/v3_*.png` | v3 데스크톱·모바일·구 페이지 스크린샷 |
+| `preview/v4_*.png` | v4 데스크톱·모바일 스크린샷(홈·편향·히트맵·역주행·구 페이지) |
+| `preview/v3_*.png` | v3 스크린샷(구 페이지·체크리스트 등) |
 | `assets/` · `robots.txt` · `.gitignore` | 파비콘·OG 카드, 크롤링 허용, `.cache/`·키 제외 |
 
 ### 구별 페이지 주소 (25개)
@@ -181,7 +229,21 @@ LD_LIBRARY_PATH=/workspace/.cache/chromelibs/usr/lib/x86_64-linux-gnu python3 sc
 
 ---
 
-## 9. 검수 결과 (v3) — 91 / 91 통과
+## 9. 검수 결과 (v4) — 142 / 142 통과
+
+`scripts/check_v4.py` 실행 결과 (v3 91개 회귀 포함):
+- **무-JS 원시 HTML 64개** (`lxml`, JS 없이 파싱 · v4 신규 25개 포함):
+  - v4 편향: 두 질문 6개 AI 응답(질문1 46곳 + 질문2 38곳, GPT·네이버 AI 탭 0곳 포함) 동네 이름 **전부** 원문 포함 · Claude 해외 도시 5곳(코펜하겐·빈 (Vienna)·멜버른·시드니·취리히) · GPT 0곳 · Gemini 세종·수원·화성·용인 · 네이버 AI 탭 광주 광산구·여수·원주 · 네이버 브리핑 송파·서초·성동·마포 · 질문 탭 라디오 2개+패널 2개(첫 탭 `checked`) · 질문 2개 GenRank 원문 링크
+  - v4 히트맵: 13개 구 × 6개 AI + 구·격차 열 · **78칸 수치와 격차가 `data.json` matrix와 1:1** · 무시(0회) 15칸 · 13개 구 이름 = GenRank 엔티티 원문 링크 · matrix 없는 12개 구 "0으로 채우지 않고" 제외 안내 · 인사이트(마포 12 vs 0, GPT 0회 7곳, 만장일치 4곳, Gemini 9개 구) · 성향 요약(Gemini 37회)
+  - v4 역주행: 인라인 SVG 차트 5개+polyline 5개 · TOP5 실제 수치(금천 381→13 ▲368 · 강서 142→12 ▲130 · 구로 119→15 ▲104 · 양천 98→11 ▲87 6주 측정 · 영등포 12→48 ▼36) · SVG aria-label에 실제 주차·순위 · 추적 14행 · 미추적 11개 구 이름 · 핵심 메시지 문장 · GenRank 링크 20개 이상
+  - v4 링크: `index.html` genrank.com `<a href>` **117개**·고유 32(카테고리 1+구 25+질문 6) — **전부 `data.json` 실제 URL**(가짜 슬러그 0) · 25개 구 페이지 GenRank 링크도 전수 통과
+  - 히어로 훅 2줄(368계단 역주행 + Claude 해외 도시) · UI 이모지 0 · 스켈레톤 0 · "불러오는 중/불러오지 못" 0
+- **Playwright 78개** (v4 신규 21개 포함):
+  - 데스크톱 1440×900: v4 히어로 훅 2줄·링크 · 질문 탭 전환(질문1→2→1) · 히트맵 마포구 행 `0·6·3·12·4·0·12`·은평구 행 `0·0·8·4·4·0·8`·0칸 15 · 성향 요약: 학부모 Gemini 37회 → 직장인 40회 → 전세·가성비 Claude 23회 → 학부모 원복 · 역주행 TOP5·SVG 5·추적 14행 · 편향·역주행 GenRank 링크 전부 실제 URL · 금천구 클릭 → 드로어 · 인터랙션 후 콘솔 에러 0
+  - v3 회귀: 조건 칩·예산 슬라이더·빈 상태·찜·체크리스트 8항목/진행률/복사/새로고침 유지·이어서 하기·성적표 정렬·측정 주·드로어·최근 본 동네·25개 구 200·폴백 오류/다시 시도
+  - 모바일 390×844: v4 훅·질문 탭(터치 타깃 76px)·질문2 전환·**히트맵 390px 안에서 가로 스크롤 없이(336/336)**·성향 요약 카드·역주행 SVG 5·카드 금천구 탭 → 드로어·**신규 섹션 포함 가로 스크롤 0**·콘솔 에러 0
+
+### (참고) v3 검수 결과 — 91 / 91 통과
 
 **무-JS 원시 HTML 검수** (`lxml`으로 JavaScript 없이 파싱)
 - `index.html`: "불러오는 중" 0건 · "불러오지 못" 0건 · UI 이모지 0개 · 스켈레톤 0개
@@ -207,6 +269,6 @@ LD_LIBRARY_PATH=/workspace/.cache/chromelibs/usr/lib/x86_64-linux-gnu python3 sc
 - API 키는 저장소 어디에도 없습니다(`.cache/`·`.env*`·`*.key`는 `.gitignore`).
 
 ## 11. AI 도구 사용 내역 (공모전 필수 명시)
-- **AI가 한 일**: GenRank API v2 수집·가공 스크립트, v3 정적 미리렌더 빌드·프론트엔드(HTML/CSS/JS)·카피 다듬기, Playwright 검수 스크립트 작성. 개발 도구: Claude Code 계열 코딩 에이전트 + Playwright(Chromium).
+- **AI가 한 일**: GenRank API v2 수집·가공 스크립트, v3 정적 미리렌더 빌드·프론트엔드(HTML/CSS/JS)·카피 다듬기, v4 AI 편향 히트맵·SVG 차트·성향 요약 구현, Playwright 검수 스크립트 작성. 개발 도구: Claude Code 계열 코딩 에이전트 + Playwright(Chromium).
 - **사람이 정한 것**: 출품 컨셉·제목·부제, "전세 만기 D-30…" 히어로 문구 방향, 페르소나 4종과 가중치, 공공 통계 채택 기준, v2 심사평 반영 방향(v3 정적 미리렌더), 제출.
 - **AI가 하지 않은 일**: 현실 지표 수치를 만들어 내거나 추정하지 않았고, 원본에 없는 주차의 순위·변동을 지어내지 않았습니다. 실행 시점에 AI에게 새 질문을 보내 추천을 생성하는 기능은 없습니다(모든 AI 값은 2026-12-27 에디션 스냅샷).

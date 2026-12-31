@@ -500,6 +500,7 @@
     out.textContent = `${cfg.label} ${fmtBudget(curBudget())}억 이하`;
     const hint = $("#diag-budget-hint");
     if (hint) hint.textContent = cfg.hint;
+    renderBiasMatch();
   }
 
   function budgetView() {
@@ -1447,6 +1448,307 @@
     }).join("");
   }
 
+  /* ═════════════════════════ v4 ① AI 6곳의 숨겨진 편향·성향 해부 ═════════════════════════ */
+  const BIAS_QS = ["neighborhoods-live-ko", "places-live-families-ko"];
+  function modelFull(mid) {
+    const m = state.data.modelPanel.find((x) => x.modelId === mid);
+    return m ? m.name : mid;
+  }
+  function matrixGuList() {
+    return state.data.aiSeoulOrder.filter((g) => guData(g).matrix);
+  }
+  function biasPicks(slug, mid) {
+    const q = state.data.modelPicks[slug] || {};
+    return Array.isArray(q[mid]) ? q[mid] : [];
+  }
+  function pickChipHtml(p) {
+    let tag = "";
+    if (!p.gu) tag = '<small class="pc-tag pc-out">서울 25개 구 밖</small>';
+    else if (p.name !== p.gu) tag = `<small class="pc-tag pc-gu">→ ${esc(p.gu)}</small>`;
+    return `<li class="pc ${p.gu ? "pc-in" : "pc-outli"}"><span class="pc-r">${p.rank}</span><span class="pc-n">${esc(p.name)}</span>${tag}</li>`;
+  }
+  function biasPanelHtml(slug, idx) {
+    const d = state.data;
+    const q = d.questions.find((x) => x.slug === slug);
+    if (!q) return "";
+    const cards = d.modelPanel.map((m) => {
+      const picks = biasPicks(slug, m.modelId);
+      const inSeoul = picks.filter((p) => p.gu).length;
+      const body = picks.length
+        ? `<ol class="pick-chips">${picks.map(pickChipHtml).join("")}</ol>`
+        : '<p class="bc-sum bc-none">응답에서 동네를 특정하지 않음 (0곳)</p>';
+      const head3 = picks.slice(0, 3).map((p) => `${p.rank}위 ${p.name}${p.gu && p.name !== p.gu ? "→" + p.gu : ""}`).join(", ");
+      const line = picks.length
+        ? `<p class="bc-sum"><b>${esc(head3)}</b>${picks.length > 3 ? " 등" : ""} · 서울 25개 구 <b>${inSeoul}곳</b> / 응답 ${picks.length}곳</p>`
+        : '<p class="bc-sum bc-none">이 질문에서 동네를 한 곳도 부르지 않았습니다.</p>';
+      return `<article class="bias-card ${picks.length ? "" : "is-empty"}">
+        <header class="bc-head"><h4>${esc(m.name)}</h4><span class="bc-w">가중치 ${m.weight}</span></header>
+        ${body}${line}
+      </article>`;
+    }).join("");
+
+    const bullets = d.modelPanel.map((m) => {
+      const picks = biasPicks(slug, m.modelId);
+      if (!picks.length) return `<li><b>${esc(m.name)}</b> — 응답에서 동네를 특정하지 않음(0곳).</li>`;
+      const outs = picks.filter((p) => !p.gu);
+      const ins = picks.length - outs.length;
+      const outTxt = outs.length
+        ? ` (${outs.slice(0, 5).map((p) => esc(p.name)).join(", ")}${outs.length > 5 ? " 등" : ""})`
+        : "";
+      return `<li><b>${esc(m.name)}</b> — 서울 25개 구 ${ins}곳 / 서울 밖 ${outs.length}곳${outTxt}</li>`;
+    }).join("");
+
+    const byWeight = d.modelPanel.slice().sort((a, b) => b.weight - a.weight)[0];
+    const wpicks = biasPicks(slug, byWeight.modelId);
+    const outMax = d.modelPanel.map((m) => ({ m, n: biasPicks(slug, m.modelId).filter((p) => !p.gu).length, t: biasPicks(slug, m.modelId).length }))
+      .sort((a, b) => b.n - a.n)[0];
+    const note = `패널 가중치 1위 ${esc(byWeight.name)}(${byWeight.weight}): 이 질문 응답 ${wpicks.length}곳. ` +
+      (outMax.n ? `서울 25개 구 밖 추천이 가장 많은 AI: ${esc(outMax.m.name)} (${outMax.n}곳 / 응답 ${outMax.t}곳).` : "서울 25개 구 밖 추천은 없습니다.");
+
+    return `<div class="bias-qbar">
+        <p>GenRank.com 질문 <b>“${esc(q.text)}”</b> · 질문 랭킹 점수 ${q.score} · 6개 AI 응답을 그대로 옮겼습니다.</p>
+        <a class="gr-link" href="${esc(q.url)}" target="_blank" rel="noopener">GenRank 질문 원문 보기 ↗</a>
+      </div>
+      <div class="bias-grid">${cards}</div>
+      <div class="bias-finding">
+        <h3>질문 ${idx + 1} 한눈에 <small>응답에 나온 동네를 서울 25개 구 기준으로 분류</small></h3>
+        <ul class="bf-list">${bullets}</ul>
+        <p class="bf-note">${note}</p>
+      </div>`;
+  }
+
+  function heatmapHtml() {
+    const d = state.data;
+    const mat = matrixGuList();
+    const mids = d.modelPanel.map((m) => m.modelId);
+    const stats = mat.map((g) => {
+      const c = guData(g).matrix.cells || {};
+      let mx = 0, mn = Infinity, winners = [], zeros = [];
+      mids.forEach((mid) => {
+        const v = c[mid] || 0;
+        if (v > mx) { mx = v; winners = [mid]; } else if (v === mx && v > 0) winners.push(mid);
+        if (v < mn) mn = v;
+        if (v === 0) zeros.push(mid);
+      });
+      return { gu: g, c, mx, mn, winners, zeros, spread: mx - mn };
+    });
+    const head = `<thead><tr><th class="gu-cell">서울 자치구</th>${d.modelPanel.map((m) =>
+      `<th><span class="th-full">${esc(MODEL_SHORT[m.modelId] || m.name)}<small>${esc(MODEL_SUB[m.modelId] || "")} · 가중치 ${m.weight}</small></span><span class="th-short">${MODEL_TINY[m.modelId] || esc(MODEL_SHORT[m.modelId] || m.name)}</span></th>`
+    ).join("")}<th>격차<small>최다−최소</small></th></tr></thead>`;
+    const body = stats.map((s) => {
+      const gr = guData(s.gu).genrank;
+      const cells = d.modelPanel.map((m) => {
+        const v = s.c[m.modelId] || 0;
+        const cls = v === 0 ? "m0 zero" : v <= 2 ? "m1" : v <= 5 ? "m2" : "m3";
+        const best = v > 0 && s.winners.includes(m.modelId) ? " ismax" : "";
+        const lab = v === 0 ? `${MODEL_SHORT[m.modelId]} 0회 — 4주간 한 번도 언급하지 않음` : `${MODEL_SHORT[m.modelId]} ${v}회${best ? " (이 구 최다)" : ""}`;
+        return `<td class="m ${cls}${best}" aria-label="${esc(lab)}">${v}</td>`;
+      }).join("");
+      return `<tr><td class="gu-cell"><a class="hm-gu" href="${esc(gr.url)}" target="_blank" rel="noopener">${esc(s.gu)}</a> <small>AI 서울 ${guData(s.gu).aiSeoulRank}위</small></td>${cells}<td class="hm-spread ${s.spread >= 8 ? "is-big" : ""}">${s.spread}</td></tr>`;
+    }).join("");
+
+    const gaps = stats.slice().sort((a, b) => b.spread - a.spread).slice(0, 3);
+    const gapHtml = gaps.map((s) => `<li><b>${esc(s.gu)}</b> — ${esc(modelFull(s.winners[0]))} ${s.mx}회${s.zeros.length ? ` vs ${s.zeros.map((mid) => esc(MODEL_SHORT[mid]) + " 0회").join(" · ")}` : ""}</li>`).join("");
+    const unanimous = stats.filter((s) => s.zeros.length === 0).map((s) => s.gu);
+    const gptZero = stats.filter((s) => !(s.c["openai/gpt-6-luna"] || 0)).map((s) => s.gu);
+    const winCount = {};
+    stats.forEach((s) => s.winners.forEach((mid) => { winCount[mid] = (winCount[mid] || 0) + 1; }));
+    const winTop = Object.keys(winCount).sort((a, b) => winCount[b] - winCount[a]).filter((mid) => winCount[mid] > 0)
+      .map((mid) => `${esc(MODEL_SHORT[mid] || modelFull(mid))} ${winCount[mid]}개 구`).join(" · ");
+
+    return `<div class="hm-wrap">
+        <div class="matrix-head">
+          <h3>13개 구 × 6개 AI 언급 횟수 <small>(4주 합계 · 구별 시도 144회 = 6개 질문 × 6개 AI × 4회)</small></h3>
+          <p class="matrix-legend"><span class="lg lg-0">0</span><span class="lg lg-1">1–2</span><span class="lg lg-2">3–5</span><span class="lg lg-3">6+</span> 진할수록 최애 · 회색 <b>0</b>은 무시</p>
+        </div>
+        <p class="scroll-hint">← 표를 좌우로 넘겨 볼 수 있습니다 →</p>
+        <div class="table-scroll matrix-scroll">
+          <table class="matrix-table hm-table">${head}<tbody>${body}</tbody></table>
+        </div>
+        <p class="hm-note">구 이름을 누르면 GenRank.com의 해당 구 원문 순위가 새 창에서 열립니다. <b>0</b>은 4주간 6개 질문에서 한 번도 언급하지 않았다는 뜻이고, 테두리가 굵은 칸은 그 구를 가장 많이 부른 AI(최애)입니다.</p>
+        <div class="hm-insights">
+          <article class="hm-insight"><span class="hi-tag">가장 갈린 구 TOP 3</span><ul class="hi-list">${gapHtml}</ul></article>
+          <article class="hm-insight"><span class="hi-tag">GPT-6 Luna가 한 번도 안 부른 구 ${gptZero.length}곳</span><p>${gptZero.length ? gptZero.map(esc).join("·") : "없음"} <small>패널 가중치 ${(d.modelPanel.find((m) => m.modelId === "openai/gpt-6-luna") || {}).weight || "-"}로 가장 큰 모델인데, 이 히트맵에서 0회인 구가 ${gptZero.length}곳입니다.</small></p></article>
+          <article class="hm-insight"><span class="hi-tag">6곳 모두 언급한 만장일치 ${unanimous.length}곳</span><p>${unanimous.length ? unanimous.map(esc).join("·") : "없음"} <small>AI들이 이견 없이 함께 부른 구입니다.</small></p></article>
+          <article class="hm-insight"><span class="hi-tag">구별 최다 언급 AI</span><p>${winTop} <small>동점은 모두 셌습니다.</small></p></article>
+        </div>
+        <p class="caveat">※ 히트맵은 GenRank.com이 모델별 언급 횟수 교차표(<code>matrix</code>, 측정 기간 ${esc(d.meta.genrank.matrixWindow ? d.meta.genrank.matrixWindow.from_week + "~" + d.meta.genrank.matrixWindow.to_week : d.meta.genrank.weekStart)})를 제공한 <b>상위 ${mat.length}개 구</b>만 표시합니다. 원본에 교차표가 없는 나머지 ${25 - mat.length}개 구(${d.aiSeoulOrder.filter((g) => !guData(g).matrix).map(esc).join("·")})는 <b>0으로 채우지 않고</b> 표에서 뺐습니다. 원본: <a href="${esc(d.meta.genrank.categoryUrl)}" target="_blank" rel="noopener">GenRank.com 동네 및 주거 지역</a>.</p>
+      </div>`;
+  }
+
+  function biasMatchHtml() {
+    const d = state.data;
+    const p = d.personas[state.persona];
+    if (!p) return "";
+    const mat = matrixGuList();
+    const top = p.results.map((r) => r.gu).filter((g) => mat.indexOf(g) >= 0).slice(0, 5);
+    if (!top.length) return "";
+    const scores = d.modelPanel.map((m) => {
+      let total = 0, covered = 0;
+      top.forEach((g) => { const v = (guData(g).matrix.cells || {})[m.modelId] || 0; total += v; if (v > 0) covered += 1; });
+      return { m, total, covered };
+    }).sort((a, b) => b.total - a.total || b.covered - a.covered);
+    const best = scores[0], worst = scores[scores.length - 1];
+    return `<span class="bm-kicker">내 성향과 맞는 AI 1줄 요약 <small>${esc(p.label)} 조건 · 히트맵 측정 ${mat.length}개 구 중 성향 상위 5개 구 기준</small></span>
+      <p><b>${esc(best.m.name)}</b> — ${esc(p.label)} 상위 5개 구(${top.map(esc).join("·")})를 ${best.covered}/5곳에서 합쳐 <b>${best.total}회</b> 언급해 가장 잘 맞습니다. 가장 안 맞는 쪽은 <b>${esc(worst.m.name)}</b> — ${worst.covered}/5곳 · ${worst.total}회입니다.</p>
+      <p class="bm-note">※ 조건 칩(학부모·직장인·전세·가성비·치안)을 바꾸면 이 요약도 바로 바뀝니다. 점수는 각 AI가 그 5개 구를 4주간 얼마나 자주 언급했는지(언급 횟수 합)이며, 높을수록 내 조건의 동네를 AI가 더 적극적으로 추천한다는 뜻입니다.</p>`;
+  }
+
+  function renderBiasMatch() {
+    if (!state.data) return;
+    const el = $("#bias-match");
+    if (el) el.innerHTML = biasMatchHtml();
+  }
+
+  function renderBias() {
+    const el = $("#bias-body");
+    if (!el || !state.data) return;
+    const panel1 = biasPanelHtml(BIAS_QS[0], 0);
+    const panel2 = biasPanelHtml(BIAS_QS[1], 1);
+    el.innerHTML = `<div class="bias-tabs">
+        <input class="bias-r" type="radio" name="biasq" id="biasq-1" checked>
+        <input class="bias-r" type="radio" name="biasq" id="biasq-2">
+        <div class="bias-tabbar" role="tablist" aria-label="AI에 던진 질문 선택">
+          <label class="bias-tab" for="biasq-1"><span class="bt-no">질문 1</span><span class="bt-tx"><b>가장 살기 좋은 동네는 어디인가?</b><small>6개 AI에게 같은 질문 · GenRank.com</small></span></label>
+          <label class="bias-tab" for="biasq-2"><span class="bt-no">질문 2</span><span class="bt-tx"><b>가족이 살기 가장 좋은 동네는?</b><small>6개 AI에게 같은 질문 · GenRank.com</small></span></label>
+        </div>
+        <div class="bias-panel" id="biasp-1">${panel1}</div>
+        <div class="bias-panel" id="biasp-2">${panel2}</div>
+      </div>
+      <h3 class="sub-h">AI별 최애·무시 동네 히트맵 <small>어느 AI가 어느 구를 부르고, 어느 구를 안 불렀나</small></h3>
+      ${heatmapHtml()}
+      <div class="bias-match" id="bias-match">${biasMatchHtml()}</div>`;
+  }
+
+  /* ═════════════════════════ v4 ② 8주 만에 368계단 — AI 역주행 미스터리 ═════════════════════════ */
+  function surgeRows() {
+    const d = state.data;
+    return state.tracked.map((gu) => {
+      const hist = d.gu[gu].history || [];
+      const valid = hist.filter((h) => h.rank != null);
+      const first = valid[0], last = valid[valid.length - 1];
+      return { gu, hist, valid, first, last, delta: first.rank - last.rank, measured: valid.length };
+    });
+  }
+  function surgeSvg(r) {
+    const hist = r.hist;
+    const W = 300, H = 158, L = 42, R = 44, T = 20, B = 40;
+    const pw = W - L - R, ph = H - T - B;
+    const ranks = r.valid.map((h) => h.rank);
+    const mn = Math.min.apply(null, ranks), mx = Math.max.apply(null, ranks);
+    const span = mx === mn ? 1 : mx - mn;
+    const weeks = hist.map((h) => h.week);
+    const n = weeks.length;
+    const x = (i) => L + (n <= 1 ? pw / 2 : (i * pw) / (n - 1));
+    const y = (v) => T + ((v - mn) / span) * ph;
+    const pts = r.valid.map((h) => [x(weeks.indexOf(h.week)), y(h.rank), h]);
+    const line = pts.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+    const up = r.delta > 0;
+    const col = up ? "var(--coral)" : "var(--navy)";
+    const mid = Math.round((mn + mx) / 2);
+    const grid = [mn, mid, mx].filter((v, i, a) => a.indexOf(v) === i).map((v) =>
+      `<line x1="${L}" y1="${y(v).toFixed(1)}" x2="${W - R + 6}" y2="${y(v).toFixed(1)}" class="ss-grid"/><text x="${L - 5}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end" class="ss-axis">${v}</text>`
+    ).join("");
+    const firstW = r.valid[0].week, lastW = r.valid[r.valid.length - 1].week;
+    const midW = r.valid[Math.floor((r.valid.length - 1) / 2)].week;
+    const xl = [firstW, midW, lastW].filter((w, i, a) => a.indexOf(w) === i).map((w, i, arr) => {
+      const xi = x(weeks.indexOf(w));
+      const anchor = i === 0 ? "start" : i === arr.length - 1 ? "end" : "middle";
+      return `<text x="${xi.toFixed(1)}" y="${H - 7}" text-anchor="${anchor}" class="ss-axis">${w.slice(5).replace("-", "/")}</text>`;
+    }).join("");
+    const dots = pts.map((p, i) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i === pts.length - 1 ? 4.2 : 2.5}" fill="${i === pts.length - 1 ? col : "var(--paper)"}" stroke="${col}" stroke-width="1.8"/>`).join("");
+    const p0 = pts[0], p1 = pts[pts.length - 1];
+    /* 시작 순위는 세로축 눈금(mn/mx)에 이미 표시되므로 점 위에 중복 표기하지 않는다 */
+    const startLab = "";
+    const endLab = `<text x="${(p1[0] + 7).toFixed(1)}" y="${(p1[1] + 4).toFixed(1)}" text-anchor="start" class="ss-end ss-endv">${r.last.rank}</text>`;
+    const label = `${r.gu} 전국 순위 ${r.first.week} ${r.first.rank}위 → ${r.last.week} ${r.last.rank}위`;
+    return `<svg class="surge-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${grid}<polyline points="${line}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>${dots}${startLab}${endLab}${xl}</svg>`;
+  }
+  function deltaHtml(d) {
+    if (d > 0) return `<span class="delta delta-up">▲${d}</span>`;
+    if (d < 0) return `<span class="delta delta-down">▼${-d}</span>`;
+    return '<span class="delta delta-flat">유지</span>';
+  }
+  function renderSurge() {
+    const el = $("#surge-body");
+    if (!el || !state.data) return;
+    const d = state.data;
+    const rows = surgeRows();
+    const ups = rows.filter((r) => r.delta > 0).sort((a, b) => b.delta - a.delta);
+    const downs = rows.filter((r) => r.delta < 0).sort((a, b) => a.delta - b.delta);
+    const top = ups.slice(0, 4).concat(downs.slice(0, 1));
+    const hero = ups[0];
+    const trackedAll = rows.slice().sort((a, b) => b.delta - a.delta);
+    const totalWeeks = (rows[0] ? rows[0].hist.length : 8);
+    const partial = rows.filter((r) => r.measured < totalWeeks);
+    const untracked = state.untracked || [];
+
+    const cards = top.map((r) => {
+      const g = guData(r.gu), rl = g.reality, gr = g.genrank;
+      const measuredTxt = r.measured < totalWeeks ? `${r.measured}주 측정(원본에 없는 ${totalWeeks - r.measured}주는 비움)` : `${totalWeeks}주 모두 측정`;
+      const real = `3.3㎡당 ${nf(rl.price.perPyeong)}만원(서울 ${rl.price.cheapRank}위 저렴) · 인구 10만 명당 범죄 ${nf(rl.safety.crimePer100k)}건(${rl.safety.rank}위) · 사설학원 ${nf(rl.school.academies)}곳(${rl.school.rank}위) · 지하철역 ${rl.transit.stations}개(${rl.transit.rank}위)`;
+      return `<article class="surge-card ${r.delta > 0 ? "is-up" : "is-down"}">
+        <header class="sc-head">
+          <button class="sc-gu gu-open" type="button" data-gu="${esc(r.gu)}">${esc(r.gu)}</button>
+          ${deltaHtml(r.delta)}
+        </header>
+        <p class="sc-sub">전국 <b>${r.first.rank}위</b> → <b>${r.last.rank}위</b> · ${esc(r.first.week.slice(5).replace("-", "/"))}~${esc(r.last.week.slice(5).replace("-", "/"))} · ${measuredTxt}</p>
+        ${surgeSvg(r)}
+        <p class="sc-real">이 구의 공공 통계(기준일 고정): ${real}</p>
+        <div class="sc-links">
+          <a class="gr-link" href="${esc(gr.url)}" target="_blank" rel="noopener">GenRank ${esc(r.gu)} 원문 ↗</a>
+          <a class="gr-link" href="${guPageHref(r.gu)}">구 성적표</a>
+        </div>
+      </article>`;
+    }).join("");
+
+    const allRows = trackedAll.map((r) => {
+      const g = guData(r.gu);
+      const short = r.measured < totalWeeks ? `<span class="sr-w">${r.measured}주</span>` : `<span class="sr-w">${totalWeeks}주</span>`;
+      return `<div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="${esc(r.gu)}">${esc(r.gu)}</button>
+        <span class="sr-from">${r.first.rank}위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">${r.last.rank}위</span>
+        ${deltaHtml(r.delta)}${short}
+        <a class="gr-link" href="${esc(g.genrank.url)}" target="_blank" rel="noopener">원문 ↗</a>
+      </div>`;
+    }).join("");
+
+    el.innerHTML = `<div class="surge-hero">
+        <div class="sh-num"><span class="sh-big">${hero.delta}</span><span class="sh-unit">계단 ↑</span></div>
+        <div class="sh-tx">
+          <h3>${esc(hero.gu)}, ${hero.first.week} 전국 ${hero.first.rank}위 → ${hero.last.week} 전국 ${hero.last.rank}위</h3>
+          <p>집값·치안·학군 공공 통계는 그대로인데 AI 추천 순위만 8주 만에 수백 계단 뛰거나 떨어졌습니다. 그래서 AI 한 번 물어보고 계약금을 넣으면 위험합니다. ${esc(hero.gu)}의 공공 통계는 3.3㎡당 ${nf(guData(hero.gu).reality.price.perPyeong)}만원(서울 ${guData(hero.gu).reality.price.cheapRank}위 저렴) · 범죄 ${nf(guData(hero.gu).reality.safety.crimePer100k)}건 · 사설학원 ${nf(guData(hero.gu).reality.school.academies)}곳 · 지하철역 ${guData(hero.gu).reality.transit.stations}개로 기준일이 고정돼 있습니다.</p>
+        </div>
+        <a class="gr-link sh-link" href="${esc(d.meta.genrank.categoryUrl)}" target="_blank" rel="noopener">GenRank 카테고리 순위 원문 ↗</a>
+      </div>
+      <h3 class="sub-h">8주 변동폭 TOP ${top.length} <small>전국 ${nf(d.meta.genrank.totalEntities)}개 지역 중 순위 · 상승 ${Math.min(4, ups.length)}곳 + 하락 ${Math.min(1, downs.length)}곳</small></h3>
+      <div class="surge-grid">${cards}</div>
+      <h3 class="sub-h">8주 히스토리 추적 서울 ${rows.length}개 구 전체 <small>${esc(totalWeeks)}주(${esc(rows[0] ? rows[0].first.week : "")}~${esc(d.meta.genrank.weekStart)}) 전국 순위</small></h3>
+      <div class="surge-all"><div class="sr-head"><span>자치구</span><span>${esc(totalWeeks)}주 전</span><span></span><span>이번 주</span><span>변화</span><span>측정</span><span>GenRank</span></div>${allRows}</div>
+      ${partial.length ? `<p class="data-note">※ ${partial.map((r) => `${esc(r.gu)}(${r.measured}주 측정)`).join(" · ")}는 8주 중 원본에 없는 주가 있어 점을 찍지 않았습니다. 없는 주의 순위는 지어내지 않습니다.</p>` : ""}
+      <p class="data-note">※ 국토교통부 실거래가·경찰청 범죄통계·서울교육통계연보·서울교통공사 통계는 자치구 단위 공표값이라 이 앱의 비교 기간 동안 같은 값(기준일: 집값 2026년 11월 · 치안 2024년 · 학군 2025년 · 교통 2025.08)을 씁니다. 과거 주 히스토리가 원본에 없는 ${untracked.length}개 구(${untracked.map(esc).join("·")})는 추적 대상에서 빠져 있습니다.</p>`;
+  }
+
+  function renderHeroHooks() {
+    const el = $("#hero-hooks");
+    if (!el || !state.data) return;
+    const rows = surgeRows();
+    const up = rows.filter((r) => r.delta > 0).sort((a, b) => b.delta - a.delta)[0];
+    const claude = biasPicks("neighborhoods-live-ko", "anthropic/claude-haiku-5.5");
+    const outs = claude.filter((p) => !p.gu);
+    const items = [];
+    if (up) {
+      items.push(`<a class="hook-item hook-coral" href="#ai-surge"><span class="hook-big">${up.delta}<small>계단</small></span><span class="hook-tx"><b>8주 만에 ${up.delta}계단 역주행</b> ${esc(up.gu)} 전국 ${up.first.rank}위 → ${up.last.rank}위 — AI 추천 순위만.</span></a>`);
+    }
+    if (outs.length) {
+      const names = outs.slice(0, 5).map((p) => esc(p.name.replace(/\s*\(Vienna\)/, ""))).join("·");
+      items.push(`<a class="hook-item hook-navy" href="#ai-bias"><span class="hook-big">${outs.length}<small>곳</small></span><span class="hook-tx"><b>같은 질문에 Claude는 해외 도시?</b> '살기 좋은 동네' 응답 ${claude.length}곳 중 ${outs.length}곳이 ${names}.</span></a>`);
+    }
+    el.innerHTML = items.join("");
+  }
+
   /* ───────────────────────── 08 출처 ───────────────────────── */
   function renderSources() {
     const d = state.data;
@@ -1489,6 +1791,7 @@
 
   /* ───────────────────────── 히어로 헤드라인 · 다시 보기 (재방문 이유) ───────────────────────── */
   function renderHeadlines() {
+    renderHeroHooks();
     const el = $("#hero-headlines");
     if (!el || !state.data) return;
     const items = [];
@@ -2001,6 +2304,16 @@
       if (guBtn) openDrawer(guBtn.dataset.gu);
     });
 
+    // v4: AI 편향 히트맵 · 역주행 카드의 구 이름 → 성적표 드로어
+    ["#bias-body", "#surge-body"].forEach((sel) => {
+      const box = $(sel);
+      if (box) box.addEventListener("click", (e) => {
+        if (e.target.closest("a")) return;
+        const b = e.target.closest(".gu-open");
+        if (b) openDrawer(b.dataset.gu);
+      });
+    });
+
     // 최근 본 동네 · 이어서 하기 칩
     const resumeEl = $("#resume-row");
     if (resumeEl) resumeEl.addEventListener("click", (e) => {
@@ -2061,6 +2374,8 @@
       buildWeekSelects();
       renderDiag();
       renderHeadlines();
+      renderBias();
+      renderSurge();
       renderResult();
       renderWeekly();
       renderPersonaBar();

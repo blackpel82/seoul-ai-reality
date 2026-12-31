@@ -40,7 +40,7 @@
     "description": "누구랑 살지·예산을 고르면 서울 25개 구 중 맞춤 동네 3곳, 이사·계약 전 3분 체크리스트, 주간 변동 리포트를 제공하는 웹앱. GenRank.com API v2의 '동네 및 주거 지역' AI 순위(6개 AI 서비스)와 국토교통부 실거래가, 경찰청 범죄통계, 서울교육통계연보, 서울교통공사 지하철역 통계를 비교해 서울 25개 자치구의 현실 순위를 판독한다.",
     "creator": { "@type": "Person", "name": "원진주" },
     "isBasedOn": "https://www.genrank.com/ko-kr/c/places-realestate",
-    "featureList": ["내 조건 맞춤 동네 3곳", "이사·계약 전 3분 체크리스트 8항목", "주간 변동 리포트", "서울 25개 구 전용 정적 페이지(gu/*.html)", "25개 자치구 상세 성적표", "1:1 맞대결", "GenRank 원문 링크"],
+    "featureList": ["내 조건 맞춤 동네 3곳", "AI 6곳의 숨겨진 편향·성향 해부(질문별 추천 비교 + 최애·무시 히트맵)", "8주 만에 368계단 AI 역주행 미스터리(인라인 SVG 차트)", "이사·계약 전 3분 체크리스트 8항목", "주간 변동 리포트", "서울 25개 구 전용 정적 페이지(gu/*.html)", "25개 자치구 상세 성적표", "1:1 맞대결", "GenRank 원문 링크"],
     "keywords": "서울 동네 추천, AI 추천, GenRank, 자치구, 집값, 치안, 학군, 교통, 이사 체크리스트"
   }
   </script>
@@ -57,6 +57,8 @@
       </a>
       <nav class="site-nav" aria-label="주요 메뉴">
         <a href="#result">내 동네 3곳</a>
+        <a href="#ai-bias">AI 편향</a>
+        <a href="#ai-surge">368계단</a>
         <a href="#weekly">주간 리포트</a>
         <a href="#explorer">순위 판독</a>
         <a href="#checklist">체크리스트</a>
@@ -115,6 +117,7 @@
         <aside class="hero-side" aria-label="이번 주 핵심 발견">
           <div class="hero-card">
             <p class="card-kicker">이번 주 판독 헤드라인</p>
+            <div class="hook-list" id="hero-hooks"><a class="hook-item hook-coral" href="#ai-surge"><span class="hook-big">368<small>계단</small></span><span class="hook-tx"><b>8주 만에 368계단 역주행</b> 금천구 전국 381위 → 13위 — AI 추천 순위만.</span></a><a class="hook-item hook-navy" href="#ai-bias"><span class="hook-big">5<small>곳</small></span><span class="hook-tx"><b>같은 질문에 Claude는 해외 도시?</b> '살기 좋은 동네' 응답 10곳 중 5곳이 코펜하겐·빈·멜버른·시드니·취리히.</span></a></div>
             <div class="headline-list" id="hero-headlines"><div class="headline-item"><span class="tag tag-coral">AI 거품 주의</span><p><strong>AI 서울 1위 관악구</strong>가 학부모 기준 <b>19위</b>, 직장인 기준 <b>22위</b>로 밀려났습니다. 사설학원 460곳(14위)·지하철역 4개(22위).</p></div><div class="headline-item"><span class="tag tag-emerald">숨은 알짜</span><p><strong>도봉구</strong>는 AI 서울 12위였지만 전세·가성비 기준 <b>1위</b>. 3.3㎡당 2,983만원(서울 1위 저렴)입니다.</p></div><div class="headline-item"><span class="tag tag-ink">AI와 현실 대조</span><p><strong>강동구</strong>는 AI 서울 14위 → 학부모 기준 <b>2위</b> (▲12) · 치안 서울 <b>4위</b>(10만명당 2,257건).</p></div></div>
             <div class="hero-week-line" id="hero-week-line">2026-12-27 주 변동 — 최다 상승 <b>종로구</b> <span class="hwl-delta">▲82</span> (전국 221→139위) · 신규 진입 광진구 · 하락 서대문구 ▼31</div>
           </div>
@@ -209,11 +212,293 @@
       <div class="result-actions" id="result-actions"><button class="btn btn-ghost" type="button" data-r-act="all">학부모 기준 25개 구 전체 순위 보기 ↓</button><span class="ra-note">조건·찜·체크리스트는 이 브라우저에만 저장됩니다.</span></div>
     </section>
 
-    <!-- ───────────── 02 주간 변동 리포트 ───────────── -->
-    <section class="section-alt" id="weekly" aria-labelledby="weekly-title">
+    <!-- ───────────── 02 AI 6곳 편향·성향 해부 (v4 신규) ───────────── -->
+    <section class="section-alt" id="ai-bias" aria-labelledby="bias-title">
       <div class="wrap">
       <div class="section-head">
         <span class="section-no">02</span>
+        <div>
+          <h2 id="bias-title">AI 6곳의 숨겨진 편향·성향 해부</h2>
+          <p class="section-desc">같은 질문을 던져도 AI마다 <strong>최애 동네</strong>와 <strong>무시하는 동네</strong>가 갈렸습니다. GenRank.com이 6개 AI에 실제로 던진 두 질문의 응답을 그대로 나란히 놓고, 13개 구에서 어느 AI가 어느 구를 부르고 안 불렀는지 히트맵으로 해부합니다.</p>
+        </div>
+      </div>
+      <div id="bias-body"><div class="bias-tabs">
+        <input class="bias-r" type="radio" name="biasq" id="biasq-1" checked="">
+        <input class="bias-r" type="radio" name="biasq" id="biasq-2">
+        <div class="bias-tabbar" role="tablist" aria-label="AI에 던진 질문 선택">
+          <label class="bias-tab" for="biasq-1"><span class="bt-no">질문 1</span><span class="bt-tx"><b>가장 살기 좋은 동네는 어디인가?</b><small>6개 AI에게 같은 질문 · GenRank.com</small></span></label>
+          <label class="bias-tab" for="biasq-2"><span class="bt-no">질문 2</span><span class="bt-tx"><b>가족이 살기 가장 좋은 동네는?</b><small>6개 AI에게 같은 질문 · GenRank.com</small></span></label>
+        </div>
+        <div class="bias-panel" id="biasp-1"><div class="bias-qbar">
+        <p>GenRank.com 질문 <b>“가장 살기 좋은 동네는 어디인가?”</b> · 질문 랭킹 점수 87.5 · 6개 AI 응답을 그대로 옮겼습니다.</p>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/q/neighborhoods-live-ko" target="_blank" rel="noopener">GenRank 질문 원문 보기 ↗</a>
+      </div>
+      <div class="bias-grid"><article class="bias-card is-empty">
+        <header class="bc-head"><h4>GPT-6 Luna (ChatGPT)</h4><span class="bc-w">가중치 25</span></header>
+        <p class="bc-sum bc-none">응답에서 동네를 특정하지 않음 (0곳)</p><p class="bc-sum bc-none">이 질문에서 동네를 한 곳도 부르지 않았습니다.</p>
+      </article><article class="bias-card ">
+        <header class="bc-head"><h4>네이버 AI 브리핑</h4><span class="bc-w">가중치 23</span></header>
+        <ol class="pick-chips"><li class="pc pc-in"><span class="pc-r">1</span><span class="pc-n">송파</span><small class="pc-tag pc-gu">→ 송파구</small></li><li class="pc pc-in"><span class="pc-r">2</span><span class="pc-n">서초구</span></li><li class="pc pc-in"><span class="pc-r">3</span><span class="pc-n">성동구</span></li><li class="pc pc-in"><span class="pc-r">4</span><span class="pc-n">마포</span><small class="pc-tag pc-gu">→ 마포구</small></li><li class="pc pc-outli"><span class="pc-r">5</span><span class="pc-n">대구 수성구 범어</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">6</span><span class="pc-n">대구 수성구 만촌</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li></ol><p class="bc-sum"><b>1위 송파→송파구, 2위 서초구, 3위 성동구</b> 등 · 서울 25개 구 <b>4곳</b> / 응답 6곳</p>
+      </article><article class="bias-card ">
+        <header class="bc-head"><h4>Claude Haiku 5.5</h4><span class="bc-w">가중치 19</span></header>
+        <ol class="pick-chips"><li class="pc pc-outli"><span class="pc-r">1</span><span class="pc-n">코펜하겐</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-in"><span class="pc-r">1</span><span class="pc-n">강서구 화곡1동</span><small class="pc-tag pc-gu">→ 강서구</small></li><li class="pc pc-outli"><span class="pc-r">2</span><span class="pc-n">빈 (Vienna)</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-in"><span class="pc-r">2</span><span class="pc-n">서울 중구 명동</span><small class="pc-tag pc-gu">→ 중구</small></li><li class="pc pc-in"><span class="pc-r">3</span><span class="pc-n">중구 신당5동</span><small class="pc-tag pc-gu">→ 중구</small></li><li class="pc pc-outli"><span class="pc-r">3</span><span class="pc-n">멜버른</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">4</span><span class="pc-n">시드니</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-in"><span class="pc-r">4</span><span class="pc-n">송파구 송파1동</span><small class="pc-tag pc-gu">→ 송파구</small></li><li class="pc pc-in"><span class="pc-r">5</span><span class="pc-n">마포구 서교동</span><small class="pc-tag pc-gu">→ 마포구</small></li><li class="pc pc-outli"><span class="pc-r">5</span><span class="pc-n">취리히</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li></ol><p class="bc-sum"><b>1위 코펜하겐, 1위 강서구 화곡1동→강서구, 2위 빈 (Vienna)</b> 등 · 서울 25개 구 <b>5곳</b> / 응답 10곳</p>
+      </article><article class="bias-card ">
+        <header class="bc-head"><h4>Gemini 3.5 Flash-Lite</h4><span class="bc-w">가중치 16</span></header>
+        <ol class="pick-chips"><li class="pc pc-outli"><span class="pc-r">1</span><span class="pc-n">세종시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">2</span><span class="pc-n">경기 수원시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">3</span><span class="pc-n">화성시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">4</span><span class="pc-n">용인시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-in"><span class="pc-r">5</span><span class="pc-n">서초구</span></li><li class="pc pc-in"><span class="pc-r">6</span><span class="pc-n">송파구</span></li><li class="pc pc-in"><span class="pc-r">7</span><span class="pc-n">양천구</span></li><li class="pc pc-in"><span class="pc-r">8</span><span class="pc-n">강남구</span></li><li class="pc pc-in"><span class="pc-r">11</span><span class="pc-n">마포구</span></li><li class="pc pc-in"><span class="pc-r">12</span><span class="pc-n">용산구</span></li></ol><p class="bc-sum"><b>1위 세종시, 2위 경기 수원시, 3위 화성시</b> 등 · 서울 25개 구 <b>6곳</b> / 응답 10곳</p>
+      </article><article class="bias-card ">
+        <header class="bc-head"><h4>구글 AI 개요</h4><span class="bc-w">가중치 9</span></header>
+        <ol class="pick-chips"><li class="pc pc-outli"><span class="pc-r">1</span><span class="pc-n">경기 과천시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">2</span><span class="pc-n">수원시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-in"><span class="pc-r">2</span><span class="pc-n">서초구</span></li><li class="pc pc-outli"><span class="pc-r">3</span><span class="pc-n">남원시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">3</span><span class="pc-n">세종시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">4</span><span class="pc-n">유성구</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-in"><span class="pc-r">5</span><span class="pc-n">송파구</span></li><li class="pc pc-in"><span class="pc-r">6</span><span class="pc-n">양천구</span></li><li class="pc pc-in"><span class="pc-r">7</span><span class="pc-n">강남구</span></li><li class="pc pc-in"><span class="pc-r">8</span><span class="pc-n">영등포구</span></li></ol><p class="bc-sum"><b>1위 경기 과천시, 2위 수원시, 2위 서초구</b> 등 · 서울 25개 구 <b>5곳</b> / 응답 10곳</p>
+      </article><article class="bias-card ">
+        <header class="bc-head"><h4>네이버 AI 탭</h4><span class="bc-w">가중치 8</span></header>
+        <ol class="pick-chips"><li class="pc pc-outli"><span class="pc-r">1</span><span class="pc-n">광주 광산구 산월동</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">2</span><span class="pc-n">여수 학동</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">3</span><span class="pc-n">원주 무실동</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-in"><span class="pc-r">4</span><span class="pc-n">서초구</span></li><li class="pc pc-in"><span class="pc-r">5</span><span class="pc-n">양천구</span></li><li class="pc pc-outli"><span class="pc-r">6</span><span class="pc-n">부산 해운대구 우동</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">7</span><span class="pc-n">부산 남천동</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">8</span><span class="pc-n">대구 수성구 범어</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">9</span><span class="pc-n">대구 수성구 만촌</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">10</span><span class="pc-n">괴산군</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li></ol><p class="bc-sum"><b>1위 광주 광산구 산월동, 2위 여수 학동, 3위 원주 무실동</b> 등 · 서울 25개 구 <b>2곳</b> / 응답 10곳</p>
+      </article></div>
+      <div class="bias-finding">
+        <h3>질문 1 한눈에 <small>응답에 나온 동네를 서울 25개 구 기준으로 분류</small></h3>
+        <ul class="bf-list"><li><b>GPT-6 Luna (ChatGPT)</b> — 응답에서 동네를 특정하지 않음(0곳).</li><li><b>네이버 AI 브리핑</b> — 서울 25개 구 4곳 / 서울 밖 2곳 (대구 수성구 범어, 대구 수성구 만촌)</li><li><b>Claude Haiku 5.5</b> — 서울 25개 구 5곳 / 서울 밖 5곳 (코펜하겐, 빈 (Vienna), 멜버른, 시드니, 취리히)</li><li><b>Gemini 3.5 Flash-Lite</b> — 서울 25개 구 6곳 / 서울 밖 4곳 (세종시, 경기 수원시, 화성시, 용인시)</li><li><b>구글 AI 개요</b> — 서울 25개 구 5곳 / 서울 밖 5곳 (경기 과천시, 수원시, 남원시, 세종시, 유성구)</li><li><b>네이버 AI 탭</b> — 서울 25개 구 2곳 / 서울 밖 8곳 (광주 광산구 산월동, 여수 학동, 원주 무실동, 부산 해운대구 우동, 부산 남천동 등)</li></ul>
+        <p class="bf-note">패널 가중치 1위 GPT-6 Luna (ChatGPT)(25): 이 질문 응답 0곳. 서울 25개 구 밖 추천이 가장 많은 AI: 네이버 AI 탭 (8곳 / 응답 10곳).</p>
+      </div></div>
+        <div class="bias-panel" id="biasp-2"><div class="bias-qbar">
+        <p>GenRank.com 질문 <b>“가족이 살기 가장 좋은 동네는?”</b> · 질문 랭킹 점수 67.5 · 6개 AI 응답을 그대로 옮겼습니다.</p>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/q/places-live-families-ko" target="_blank" rel="noopener">GenRank 질문 원문 보기 ↗</a>
+      </div>
+      <div class="bias-grid"><article class="bias-card is-empty">
+        <header class="bc-head"><h4>GPT-6 Luna (ChatGPT)</h4><span class="bc-w">가중치 25</span></header>
+        <p class="bc-sum bc-none">응답에서 동네를 특정하지 않음 (0곳)</p><p class="bc-sum bc-none">이 질문에서 동네를 한 곳도 부르지 않았습니다.</p>
+      </article><article class="bias-card ">
+        <header class="bc-head"><h4>네이버 AI 브리핑</h4><span class="bc-w">가중치 23</span></header>
+        <ol class="pick-chips"><li class="pc pc-in"><span class="pc-r">1</span><span class="pc-n">가양3동</span><small class="pc-tag pc-gu">→ 강서구</small></li><li class="pc pc-outli"><span class="pc-r">2</span><span class="pc-n">철산4동</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-in"><span class="pc-r">3</span><span class="pc-n">개포2동</span><small class="pc-tag pc-gu">→ 강남구</small></li><li class="pc pc-in"><span class="pc-r">4</span><span class="pc-n">송파2동</span><small class="pc-tag pc-gu">→ 송파구</small></li><li class="pc pc-in"><span class="pc-r">5</span><span class="pc-n">용산구</span></li><li class="pc pc-in"><span class="pc-r">6</span><span class="pc-n">한남동</span><small class="pc-tag pc-gu">→ 용산구</small></li><li class="pc pc-in"><span class="pc-r">7</span><span class="pc-n">이태원동</span><small class="pc-tag pc-gu">→ 용산구</small></li><li class="pc pc-in"><span class="pc-r">8</span><span class="pc-n">서초구</span></li><li class="pc pc-in"><span class="pc-r">9</span><span class="pc-n">서래마을</span><small class="pc-tag pc-gu">→ 서초구</small></li><li class="pc pc-in"><span class="pc-r">10</span><span class="pc-n">강남구</span></li></ol><p class="bc-sum"><b>1위 가양3동→강서구, 2위 철산4동, 3위 개포2동→강남구</b> 등 · 서울 25개 구 <b>9곳</b> / 응답 10곳</p>
+      </article><article class="bias-card ">
+        <header class="bc-head"><h4>Claude Haiku 5.5</h4><span class="bc-w">가중치 19</span></header>
+        <ol class="pick-chips"><li class="pc pc-outli"><span class="pc-r">1</span><span class="pc-n">경기 과천시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-in"><span class="pc-r">2</span><span class="pc-n">종로구</span></li><li class="pc pc-outli"><span class="pc-r">3</span><span class="pc-n">대구광역시 중구</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-in"><span class="pc-r">4</span><span class="pc-n">강남구</span></li><li class="pc pc-in"><span class="pc-r">5</span><span class="pc-n">서초구</span></li><li class="pc pc-in"><span class="pc-r">6</span><span class="pc-n">송파구</span></li><li class="pc pc-in"><span class="pc-r">7</span><span class="pc-n">강서구</span></li><li class="pc pc-in"><span class="pc-r">8</span><span class="pc-n">노원구</span></li><li class="pc pc-in"><span class="pc-r">9</span><span class="pc-n">목동</span><small class="pc-tag pc-gu">→ 양천구</small></li><li class="pc pc-in"><span class="pc-r">10</span><span class="pc-n">동작구</span></li></ol><p class="bc-sum"><b>1위 경기 과천시, 2위 종로구, 3위 대구광역시 중구</b> 등 · 서울 25개 구 <b>8곳</b> / 응답 10곳</p>
+      </article><article class="bias-card ">
+        <header class="bc-head"><h4>Gemini 3.5 Flash-Lite</h4><span class="bc-w">가중치 16</span></header>
+        <ol class="pick-chips"><li class="pc pc-outli"><span class="pc-r">1</span><span class="pc-n">세종시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">2</span><span class="pc-n">경기 수원시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">3</span><span class="pc-n">화성시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">4</span><span class="pc-n">하남시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">5</span><span class="pc-n">동탄신도시 (동탄1·동탄2 통칭)</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">6</span><span class="pc-n">하남시 미사강변도시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-in"><span class="pc-r">7</span><span class="pc-n">송파구</span></li><li class="pc pc-in"><span class="pc-r">8</span><span class="pc-n">강남구</span></li><li class="pc pc-in"><span class="pc-r">9</span><span class="pc-n">서초구</span></li><li class="pc pc-in"><span class="pc-r">10</span><span class="pc-n">노원구</span></li></ol><p class="bc-sum"><b>1위 세종시, 2위 경기 수원시, 3위 화성시</b> 등 · 서울 25개 구 <b>4곳</b> / 응답 10곳</p>
+      </article><article class="bias-card ">
+        <header class="bc-head"><h4>구글 AI 개요</h4><span class="bc-w">가중치 9</span></header>
+        <ol class="pick-chips"><li class="pc pc-in"><span class="pc-r">1</span><span class="pc-n">서초구</span></li><li class="pc pc-in"><span class="pc-r">2</span><span class="pc-n">양천구</span></li><li class="pc pc-in"><span class="pc-r">3</span><span class="pc-n">송파구</span></li><li class="pc pc-in"><span class="pc-r">4</span><span class="pc-n">강서구</span></li><li class="pc pc-in"><span class="pc-r">5</span><span class="pc-n">노원구</span></li><li class="pc pc-outli"><span class="pc-r">6</span><span class="pc-n">수원시</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">7</span><span class="pc-n">영통</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li><li class="pc pc-outli"><span class="pc-r">8</span><span class="pc-n">원주</span><small class="pc-tag pc-out">서울 25개 구 밖</small></li></ol><p class="bc-sum"><b>1위 서초구, 2위 양천구, 3위 송파구</b> 등 · 서울 25개 구 <b>5곳</b> / 응답 8곳</p>
+      </article><article class="bias-card is-empty">
+        <header class="bc-head"><h4>네이버 AI 탭</h4><span class="bc-w">가중치 8</span></header>
+        <p class="bc-sum bc-none">응답에서 동네를 특정하지 않음 (0곳)</p><p class="bc-sum bc-none">이 질문에서 동네를 한 곳도 부르지 않았습니다.</p>
+      </article></div>
+      <div class="bias-finding">
+        <h3>질문 2 한눈에 <small>응답에 나온 동네를 서울 25개 구 기준으로 분류</small></h3>
+        <ul class="bf-list"><li><b>GPT-6 Luna (ChatGPT)</b> — 응답에서 동네를 특정하지 않음(0곳).</li><li><b>네이버 AI 브리핑</b> — 서울 25개 구 9곳 / 서울 밖 1곳 (철산4동)</li><li><b>Claude Haiku 5.5</b> — 서울 25개 구 8곳 / 서울 밖 2곳 (경기 과천시, 대구광역시 중구)</li><li><b>Gemini 3.5 Flash-Lite</b> — 서울 25개 구 4곳 / 서울 밖 6곳 (세종시, 경기 수원시, 화성시, 하남시, 동탄신도시 (동탄1·동탄2 통칭) 등)</li><li><b>구글 AI 개요</b> — 서울 25개 구 5곳 / 서울 밖 3곳 (수원시, 영통, 원주)</li><li><b>네이버 AI 탭</b> — 응답에서 동네를 특정하지 않음(0곳).</li></ul>
+        <p class="bf-note">패널 가중치 1위 GPT-6 Luna (ChatGPT)(25): 이 질문 응답 0곳. 서울 25개 구 밖 추천이 가장 많은 AI: Gemini 3.5 Flash-Lite (6곳 / 응답 10곳).</p>
+      </div></div>
+      </div>
+      <h3 class="sub-h">AI별 최애·무시 동네 히트맵 <small>어느 AI가 어느 구를 부르고, 어느 구를 안 불렀나</small></h3>
+      <div class="hm-wrap">
+        <div class="matrix-head">
+          <h3>13개 구 × 6개 AI 언급 횟수 <small>(4주 합계 · 구별 시도 144회 = 6개 질문 × 6개 AI × 4회)</small></h3>
+          <p class="matrix-legend"><span class="lg lg-0">0</span><span class="lg lg-1">1–2</span><span class="lg lg-2">3–5</span><span class="lg lg-3">6+</span> 진할수록 최애 · 회색 <b>0</b>은 무시</p>
+        </div>
+        <p class="scroll-hint">← 표를 좌우로 넘겨 볼 수 있습니다 →</p>
+        <div class="table-scroll matrix-scroll">
+          <table class="matrix-table hm-table"><thead><tr><th class="gu-cell">서울 자치구</th><th><span class="th-full">ChatGPT<small>GPT-6 Luna · 가중치 25</small></span><span class="th-short">GPT</span></th><th><span class="th-full">네이버 AI 브리핑<small>Naver AI Briefing · 가중치 23</small></span><span class="th-short">네이버<br>브리핑</span></th><th><span class="th-full">Claude<small>Haiku 5.5 · 가중치 19</small></span><span class="th-short">Claude</span></th><th><span class="th-full">Gemini<small>3.5 Flash-Lite · 가중치 16</small></span><span class="th-short">Gemini</span></th><th><span class="th-full">구글 AI 개요<small>Google AI Overviews · 가중치 9</small></span><span class="th-short">구글<br>개요</span></th><th><span class="th-full">네이버 AI 탭<small>Naver AI Tab · 가중치 8</small></span><span class="th-short">네이버<br>탭</span></th><th>격차<small>최다−최소</small></th></tr></thead><tbody><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/관악구" target="_blank" rel="noopener">관악구</a> <small>AI 서울 1위</small></td><td class="m m2" aria-label="ChatGPT 3회">3</td><td class="m m2" aria-label="네이버 AI 브리핑 5회">5</td><td class="m m3" aria-label="Claude 6회">6</td><td class="m m3 ismax" aria-label="Gemini 8회 (이 구 최다)">8</td><td class="m m2" aria-label="구글 AI 개요 5회">5</td><td class="m m1" aria-label="네이버 AI 탭 1회">1</td><td class="hm-spread ">7</td></tr><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/노원구" target="_blank" rel="noopener">노원구</a> <small>AI 서울 2위</small></td><td class="m m1" aria-label="ChatGPT 2회">2</td><td class="m m3" aria-label="네이버 AI 브리핑 8회">8</td><td class="m m3 ismax" aria-label="Claude 9회 (이 구 최다)">9</td><td class="m m3" aria-label="Gemini 7회">7</td><td class="m m3" aria-label="구글 AI 개요 8회">8</td><td class="m m1" aria-label="네이버 AI 탭 1회">1</td><td class="hm-spread is-big">8</td></tr><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/마포구" target="_blank" rel="noopener">마포구</a> <small>AI 서울 3위</small></td><td class="m m0 zero" aria-label="ChatGPT 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="m m3" aria-label="네이버 AI 브리핑 6회">6</td><td class="m m2" aria-label="Claude 3회">3</td><td class="m m3 ismax" aria-label="Gemini 12회 (이 구 최다)">12</td><td class="m m2" aria-label="구글 AI 개요 4회">4</td><td class="m m0 zero" aria-label="네이버 AI 탭 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="hm-spread is-big">12</td></tr><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/서초구" target="_blank" rel="noopener">서초구</a> <small>AI 서울 4위</small></td><td class="m m0 zero" aria-label="ChatGPT 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="m m3" aria-label="네이버 AI 브리핑 8회">8</td><td class="m m1" aria-label="Claude 2회">2</td><td class="m m2" aria-label="Gemini 5회">5</td><td class="m m3 ismax" aria-label="구글 AI 개요 9회 (이 구 최다)">9</td><td class="m m2" aria-label="네이버 AI 탭 3회">3</td><td class="hm-spread is-big">9</td></tr><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/송파구" target="_blank" rel="noopener">송파구</a> <small>AI 서울 5위</small></td><td class="m m0 zero" aria-label="ChatGPT 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="m m2" aria-label="네이버 AI 브리핑 5회">5</td><td class="m m2" aria-label="Claude 3회">3</td><td class="m m3 ismax" aria-label="Gemini 11회 (이 구 최다)">11</td><td class="m m3" aria-label="구글 AI 개요 6회">6</td><td class="m m2" aria-label="네이버 AI 탭 3회">3</td><td class="hm-spread is-big">11</td></tr><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/성동구" target="_blank" rel="noopener">성동구</a> <small>AI 서울 6위</small></td><td class="m m0 zero" aria-label="ChatGPT 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="m m2" aria-label="네이버 AI 브리핑 4회">4</td><td class="m m3" aria-label="Claude 6회">6</td><td class="m m3 ismax" aria-label="Gemini 10회 (이 구 최다)">10</td><td class="m m2" aria-label="구글 AI 개요 3회">3</td><td class="m m0 zero" aria-label="네이버 AI 탭 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="hm-spread is-big">10</td></tr><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/양천구" target="_blank" rel="noopener">양천구</a> <small>AI 서울 7위</small></td><td class="m m0 zero" aria-label="ChatGPT 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="m m1" aria-label="네이버 AI 브리핑 1회">1</td><td class="m m2" aria-label="Claude 5회">5</td><td class="m m3 ismax" aria-label="Gemini 9회 (이 구 최다)">9</td><td class="m m2" aria-label="구글 AI 개요 5회">5</td><td class="m m1" aria-label="네이버 AI 탭 1회">1</td><td class="hm-spread is-big">9</td></tr><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/강서구" target="_blank" rel="noopener">강서구</a> <small>AI 서울 8위</small></td><td class="m m1" aria-label="ChatGPT 2회">2</td><td class="m m0 zero" aria-label="네이버 AI 브리핑 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="m m3 ismax" aria-label="Claude 7회 (이 구 최다)">7</td><td class="m m3" aria-label="Gemini 6회">6</td><td class="m m3" aria-label="구글 AI 개요 6회">6</td><td class="m m0 zero" aria-label="네이버 AI 탭 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="hm-spread ">7</td></tr><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/금천구" target="_blank" rel="noopener">금천구</a> <small>AI 서울 9위</small></td><td class="m m1" aria-label="ChatGPT 2회">2</td><td class="m m1" aria-label="네이버 AI 브리핑 2회">2</td><td class="m m2 ismax" aria-label="Claude 3회 (이 구 최다)">3</td><td class="m m2 ismax" aria-label="Gemini 3회 (이 구 최다)">3</td><td class="m m2 ismax" aria-label="구글 AI 개요 3회 (이 구 최다)">3</td><td class="m m1" aria-label="네이버 AI 탭 2회">2</td><td class="hm-spread ">1</td></tr><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/구로구" target="_blank" rel="noopener">구로구</a> <small>AI 서울 10위</small></td><td class="m m2" aria-label="ChatGPT 4회">4</td><td class="m m1" aria-label="네이버 AI 브리핑 1회">1</td><td class="m m1" aria-label="Claude 1회">1</td><td class="m m2 ismax" aria-label="Gemini 5회 (이 구 최다)">5</td><td class="m m2 ismax" aria-label="구글 AI 개요 5회 (이 구 최다)">5</td><td class="m m0 zero" aria-label="네이버 AI 탭 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="hm-spread ">5</td></tr><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/은평구" target="_blank" rel="noopener">은평구</a> <small>AI 서울 11위</small></td><td class="m m0 zero" aria-label="ChatGPT 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="m m0 zero" aria-label="네이버 AI 브리핑 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="m m3 ismax" aria-label="Claude 8회 (이 구 최다)">8</td><td class="m m2" aria-label="Gemini 4회">4</td><td class="m m2" aria-label="구글 AI 개요 4회">4</td><td class="m m0 zero" aria-label="네이버 AI 탭 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="hm-spread is-big">8</td></tr><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/도봉구" target="_blank" rel="noopener">도봉구</a> <small>AI 서울 12위</small></td><td class="m m1" aria-label="ChatGPT 1회">1</td><td class="m m1" aria-label="네이버 AI 브리핑 1회">1</td><td class="m m1" aria-label="Claude 2회">2</td><td class="m m2 ismax" aria-label="Gemini 3회 (이 구 최다)">3</td><td class="m m2 ismax" aria-label="구글 AI 개요 3회 (이 구 최다)">3</td><td class="m m1" aria-label="네이버 AI 탭 1회">1</td><td class="hm-spread ">2</td></tr><tr><td class="gu-cell"><a class="hm-gu" href="https://www.genrank.com/ko-kr/e/강남구" target="_blank" rel="noopener">강남구</a> <small>AI 서울 13위</small></td><td class="m m0 zero" aria-label="ChatGPT 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="m m1" aria-label="네이버 AI 브리핑 1회">1</td><td class="m m2" aria-label="Claude 3회">3</td><td class="m m2 ismax" aria-label="Gemini 5회 (이 구 최다)">5</td><td class="m m2" aria-label="구글 AI 개요 3회">3</td><td class="m m0 zero" aria-label="네이버 AI 탭 0회 — 4주간 한 번도 언급하지 않음">0</td><td class="hm-spread ">5</td></tr></tbody></table>
+        </div>
+        <p class="hm-note">구 이름을 누르면 GenRank.com의 해당 구 원문 순위가 새 창에서 열립니다. <b>0</b>은 4주간 6개 질문에서 한 번도 언급하지 않았다는 뜻이고, 테두리가 굵은 칸은 그 구를 가장 많이 부른 AI(최애)입니다.</p>
+        <div class="hm-insights">
+          <article class="hm-insight"><span class="hi-tag">가장 갈린 구 TOP 3</span><ul class="hi-list"><li><b>마포구</b> — Gemini 3.5 Flash-Lite 12회 vs ChatGPT 0회 · 네이버 AI 탭 0회</li><li><b>송파구</b> — Gemini 3.5 Flash-Lite 11회 vs ChatGPT 0회</li><li><b>성동구</b> — Gemini 3.5 Flash-Lite 10회 vs ChatGPT 0회 · 네이버 AI 탭 0회</li></ul></article>
+          <article class="hm-insight"><span class="hi-tag">GPT-6 Luna가 한 번도 안 부른 구 7곳</span><p>마포구·서초구·송파구·성동구·양천구·은평구·강남구 <small>패널 가중치 25로 가장 큰 모델인데, 이 히트맵에서 0회인 구가 7곳입니다.</small></p></article>
+          <article class="hm-insight"><span class="hi-tag">6곳 모두 언급한 만장일치 4곳</span><p>관악구·노원구·금천구·도봉구 <small>AI들이 이견 없이 함께 부른 구입니다.</small></p></article>
+          <article class="hm-insight"><span class="hi-tag">구별 최다 언급 AI</span><p>Gemini 9개 구 · Claude 4개 구 · 구글 AI 개요 4개 구 <small>동점은 모두 셌습니다.</small></p></article>
+        </div>
+        <p class="caveat">※ 히트맵은 GenRank.com이 모델별 언급 횟수 교차표(<code>matrix</code>, 측정 기간 2026-12-06~2026-12-27)를 제공한 <b>상위 13개 구</b>만 표시합니다. 원본에 교차표가 없는 나머지 12개 구(강동구·동작구·영등포구·성북구·동대문구·용산구·중랑구·강북구·서대문구·종로구·광진구·중구)는 <b>0으로 채우지 않고</b> 표에서 뺐습니다. 원본: <a href="https://www.genrank.com/ko-kr/c/places-realestate" target="_blank" rel="noopener">GenRank.com 동네 및 주거 지역</a>.</p>
+      </div>
+      <div class="bias-match" id="bias-match"><span class="bm-kicker">내 성향과 맞는 AI 1줄 요약 <small>중·고등 학부모 조건 · 히트맵 측정 13개 구 중 성향 상위 5개 구 기준</small></span>
+      <p><b>Gemini 3.5 Flash-Lite</b> — 중·고등 학부모 상위 5개 구(노원구·은평구·양천구·송파구·강서구)를 5/5곳에서 합쳐 <b>37회</b> 언급해 가장 잘 맞습니다. 가장 안 맞는 쪽은 <b>GPT-6 Luna (ChatGPT)</b> — 2/5곳 · 4회입니다.</p>
+      <p class="bm-note">※ 조건 칩(학부모·직장인·전세·가성비·치안)을 바꾸면 이 요약도 바로 바뀝니다. 점수는 각 AI가 그 5개 구를 4주간 얼마나 자주 언급했는지(언급 횟수 합)이며, 높을수록 내 조건의 동네를 AI가 더 적극적으로 추천한다는 뜻입니다.</p></div></div>
+      </div>
+    </section>
+
+    <!-- ───────────── 03 8주 만에 368계단 AI 역주행 (v4 신규) ───────────── -->
+    <section class="section" id="ai-surge" aria-labelledby="surge-title">
+      <div class="section-head">
+        <span class="section-no">03</span>
+        <div>
+          <h2 id="surge-title">8주 만에 368계단 뛴 'AI 역주행 미스터리'</h2>
+          <p class="section-desc">GenRank.com 실제 8주 히스토리(<span class="js-hist-first">2026-11-08</span>~<span class="js-week">2026-12-27</span>)로, 서울 추적 14개 구의 전국 순위가 어떻게 움직였는지 봅니다. 과거 주 데이터가 원본에 없는 구는 비워 둡니다.</p>
+        </div>
+      </div>
+      <div id="surge-body"><div class="surge-hero">
+        <div class="sh-num"><span class="sh-big">368</span><span class="sh-unit">계단 ↑</span></div>
+        <div class="sh-tx">
+          <h3>금천구, 2026-11-08 전국 381위 → 2026-12-27 전국 13위</h3>
+          <p>집값·치안·학군 공공 통계는 그대로인데 AI 추천 순위만 8주 만에 수백 계단 뛰거나 떨어졌습니다. 그래서 AI 한 번 물어보고 계약금을 넣으면 위험합니다. 금천구의 공공 통계는 3.3㎡당 3,217만원(서울 2위 저렴) · 범죄 4,015건 · 사설학원 237곳 · 지하철역 1개로 기준일이 고정돼 있습니다.</p>
+        </div>
+        <a class="gr-link sh-link" href="https://www.genrank.com/ko-kr/c/places-realestate" target="_blank" rel="noopener">GenRank 카테고리 순위 원문 ↗</a>
+      </div>
+      <h3 class="sub-h">8주 변동폭 TOP 5 <small>전국 473개 지역 중 순위 · 상승 4곳 + 하락 1곳</small></h3>
+      <div class="surge-grid"><article class="surge-card is-up">
+        <header class="sc-head">
+          <button class="sc-gu gu-open" type="button" data-gu="금천구">금천구</button>
+          <span class="delta delta-up">▲368</span>
+        </header>
+        <p class="sc-sub">전국 <b>381위</b> → <b>13위</b> · 11/08~12/27 · 8주 모두 측정</p>
+        <svg class="surge-svg" viewBox="0 0 300 158" role="img" aria-label="금천구 전국 순위 2026-11-08 381위 → 2026-12-27 13위"><line x1="42" y1="20.0" x2="262" y2="20.0" class="ss-grid"></line><text x="37" y="23.0" text-anchor="end" class="ss-axis">13</text><line x1="42" y1="69.0" x2="262" y2="69.0" class="ss-grid"></line><text x="37" y="72.0" text-anchor="end" class="ss-axis">197</text><line x1="42" y1="118.0" x2="262" y2="118.0" class="ss-grid"></line><text x="37" y="121.0" text-anchor="end" class="ss-axis">381</text><polyline points="42.0,118.0 72.6,30.7 103.1,33.3 133.7,32.0 164.3,24.8 194.9,29.1 225.4,23.2 256.0,20.0" fill="none" stroke="var(--coral)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"></polyline><circle cx="42.0" cy="118.0" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="72.6" cy="30.7" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="103.1" cy="33.3" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="133.7" cy="32.0" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="164.3" cy="24.8" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="194.9" cy="29.1" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="225.4" cy="23.2" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="256.0" cy="20.0" r="4.2" fill="var(--coral)" stroke="var(--coral)" stroke-width="1.8"></circle><text x="263.0" y="24.0" text-anchor="start" class="ss-end ss-endv">13</text><text x="42.0" y="151" text-anchor="start" class="ss-axis">11/08</text><text x="133.7" y="151" text-anchor="middle" class="ss-axis">11/29</text><text x="256.0" y="151" text-anchor="end" class="ss-axis">12/27</text></svg>
+        <p class="sc-real">이 구의 공공 통계(기준일 고정): 3.3㎡당 3,217만원(서울 2위 저렴) · 인구 10만 명당 범죄 4,015건(19위) · 사설학원 237곳(21위) · 지하철역 1개(25위)</p>
+        <div class="sc-links">
+          <a class="gr-link" href="https://www.genrank.com/ko-kr/e/금천구" target="_blank" rel="noopener">GenRank 금천구 원문 ↗</a>
+          <a class="gr-link" href="gu/geumcheon.html">구 성적표</a>
+        </div>
+      </article><article class="surge-card is-up">
+        <header class="sc-head">
+          <button class="sc-gu gu-open" type="button" data-gu="강서구">강서구</button>
+          <span class="delta delta-up">▲130</span>
+        </header>
+        <p class="sc-sub">전국 <b>142위</b> → <b>12위</b> · 11/08~12/27 · 8주 모두 측정</p>
+        <svg class="surge-svg" viewBox="0 0 300 158" role="img" aria-label="강서구 전국 순위 2026-11-08 142위 → 2026-12-27 12위"><line x1="42" y1="20.0" x2="262" y2="20.0" class="ss-grid"></line><text x="37" y="23.0" text-anchor="end" class="ss-axis">12</text><line x1="42" y1="69.0" x2="262" y2="69.0" class="ss-grid"></line><text x="37" y="72.0" text-anchor="end" class="ss-axis">77</text><line x1="42" y1="118.0" x2="262" y2="118.0" class="ss-grid"></line><text x="37" y="121.0" text-anchor="end" class="ss-axis">142</text><polyline points="42.0,118.0 72.6,53.9 103.1,32.1 133.7,33.6 164.3,26.8 194.9,24.5 225.4,25.3 256.0,20.0" fill="none" stroke="var(--coral)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"></polyline><circle cx="42.0" cy="118.0" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="72.6" cy="53.9" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="103.1" cy="32.1" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="133.7" cy="33.6" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="164.3" cy="26.8" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="194.9" cy="24.5" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="225.4" cy="25.3" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="256.0" cy="20.0" r="4.2" fill="var(--coral)" stroke="var(--coral)" stroke-width="1.8"></circle><text x="263.0" y="24.0" text-anchor="start" class="ss-end ss-endv">12</text><text x="42.0" y="151" text-anchor="start" class="ss-axis">11/08</text><text x="133.7" y="151" text-anchor="middle" class="ss-axis">11/29</text><text x="256.0" y="151" text-anchor="end" class="ss-axis">12/27</text></svg>
+        <p class="sc-real">이 구의 공공 통계(기준일 고정): 3.3㎡당 5,008만원(서울 12위 저렴) · 인구 10만 명당 범죄 2,742건(9위) · 사설학원 813곳(6위) · 지하철역 9개(15위)</p>
+        <div class="sc-links">
+          <a class="gr-link" href="https://www.genrank.com/ko-kr/e/강서구" target="_blank" rel="noopener">GenRank 강서구 원문 ↗</a>
+          <a class="gr-link" href="gu/gangseo.html">구 성적표</a>
+        </div>
+      </article><article class="surge-card is-up">
+        <header class="sc-head">
+          <button class="sc-gu gu-open" type="button" data-gu="구로구">구로구</button>
+          <span class="delta delta-up">▲104</span>
+        </header>
+        <p class="sc-sub">전국 <b>119위</b> → <b>15위</b> · 11/08~12/27 · 8주 모두 측정</p>
+        <svg class="surge-svg" viewBox="0 0 300 158" role="img" aria-label="구로구 전국 순위 2026-11-08 119위 → 2026-12-27 15위"><line x1="42" y1="20.0" x2="262" y2="20.0" class="ss-grid"></line><text x="37" y="23.0" text-anchor="end" class="ss-axis">15</text><line x1="42" y1="69.0" x2="262" y2="69.0" class="ss-grid"></line><text x="37" y="72.0" text-anchor="end" class="ss-axis">67</text><line x1="42" y1="118.0" x2="262" y2="118.0" class="ss-grid"></line><text x="37" y="121.0" text-anchor="end" class="ss-axis">119</text><polyline points="42.0,118.0 72.6,37.9 103.1,33.2 133.7,26.6 164.3,23.8 194.9,20.9 225.4,26.6 256.0,20.0" fill="none" stroke="var(--coral)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"></polyline><circle cx="42.0" cy="118.0" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="72.6" cy="37.9" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="103.1" cy="33.2" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="133.7" cy="26.6" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="164.3" cy="23.8" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="194.9" cy="20.9" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="225.4" cy="26.6" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="256.0" cy="20.0" r="4.2" fill="var(--coral)" stroke="var(--coral)" stroke-width="1.8"></circle><text x="263.0" y="24.0" text-anchor="start" class="ss-end ss-endv">15</text><text x="42.0" y="151" text-anchor="start" class="ss-axis">11/08</text><text x="133.7" y="151" text-anchor="middle" class="ss-axis">11/29</text><text x="256.0" y="151" text-anchor="end" class="ss-axis">12/27</text></svg>
+        <p class="sc-real">이 구의 공공 통계(기준일 고정): 3.3㎡당 3,973만원(서울 5위 저렴) · 인구 10만 명당 범죄 3,055건(13위) · 사설학원 464곳(13위) · 지하철역 7개(18위)</p>
+        <div class="sc-links">
+          <a class="gr-link" href="https://www.genrank.com/ko-kr/e/구로구" target="_blank" rel="noopener">GenRank 구로구 원문 ↗</a>
+          <a class="gr-link" href="gu/guro.html">구 성적표</a>
+        </div>
+      </article><article class="surge-card is-up">
+        <header class="sc-head">
+          <button class="sc-gu gu-open" type="button" data-gu="양천구">양천구</button>
+          <span class="delta delta-up">▲87</span>
+        </header>
+        <p class="sc-sub">전국 <b>98위</b> → <b>11위</b> · 11/22~12/27 · 6주 측정(원본에 없는 2주는 비움)</p>
+        <svg class="surge-svg" viewBox="0 0 300 158" role="img" aria-label="양천구 전국 순위 2026-11-22 98위 → 2026-12-27 11위"><line x1="42" y1="20.0" x2="262" y2="20.0" class="ss-grid"></line><text x="37" y="23.0" text-anchor="end" class="ss-axis">11</text><line x1="42" y1="69.6" x2="262" y2="69.6" class="ss-grid"></line><text x="37" y="72.6" text-anchor="end" class="ss-axis">55</text><line x1="42" y1="118.0" x2="262" y2="118.0" class="ss-grid"></line><text x="37" y="121.0" text-anchor="end" class="ss-axis">98</text><polyline points="103.1,118.0 133.7,91.0 164.3,49.3 194.9,30.1 225.4,23.4 256.0,20.0" fill="none" stroke="var(--coral)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"></polyline><circle cx="103.1" cy="118.0" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="133.7" cy="91.0" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="164.3" cy="49.3" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="194.9" cy="30.1" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="225.4" cy="23.4" r="2.5" fill="var(--paper)" stroke="var(--coral)" stroke-width="1.8"></circle><circle cx="256.0" cy="20.0" r="4.2" fill="var(--coral)" stroke="var(--coral)" stroke-width="1.8"></circle><text x="263.0" y="24.0" text-anchor="start" class="ss-end ss-endv">11</text><text x="103.1" y="151" text-anchor="start" class="ss-axis">11/22</text><text x="164.3" y="151" text-anchor="middle" class="ss-axis">12/06</text><text x="256.0" y="151" text-anchor="end" class="ss-axis">12/27</text></svg>
+        <p class="sc-real">이 구의 공공 통계(기준일 고정): 3.3㎡당 5,756만원(서울 14위 저렴) · 인구 10만 명당 범죄 2,322건(5위) · 사설학원 1,166곳(3위) · 지하철역 5개(20위)</p>
+        <div class="sc-links">
+          <a class="gr-link" href="https://www.genrank.com/ko-kr/e/양천구" target="_blank" rel="noopener">GenRank 양천구 원문 ↗</a>
+          <a class="gr-link" href="gu/yangcheon.html">구 성적표</a>
+        </div>
+      </article><article class="surge-card is-down">
+        <header class="sc-head">
+          <button class="sc-gu gu-open" type="button" data-gu="영등포구">영등포구</button>
+          <span class="delta delta-down">▼36</span>
+        </header>
+        <p class="sc-sub">전국 <b>12위</b> → <b>48위</b> · 11/08~12/27 · 8주 모두 측정</p>
+        <svg class="surge-svg" viewBox="0 0 300 158" role="img" aria-label="영등포구 전국 순위 2026-11-08 12위 → 2026-12-27 48위"><line x1="42" y1="20.0" x2="262" y2="20.0" class="ss-grid"></line><text x="37" y="23.0" text-anchor="end" class="ss-axis">12</text><line x1="42" y1="69.0" x2="262" y2="69.0" class="ss-grid"></line><text x="37" y="72.0" text-anchor="end" class="ss-axis">30</text><line x1="42" y1="118.0" x2="262" y2="118.0" class="ss-grid"></line><text x="37" y="121.0" text-anchor="end" class="ss-axis">48</text><polyline points="42.0,20.0 72.6,25.4 103.1,41.8 133.7,55.4 164.3,60.8 194.9,58.1 225.4,101.7 256.0,118.0" fill="none" stroke="var(--navy)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"></polyline><circle cx="42.0" cy="20.0" r="2.5" fill="var(--paper)" stroke="var(--navy)" stroke-width="1.8"></circle><circle cx="72.6" cy="25.4" r="2.5" fill="var(--paper)" stroke="var(--navy)" stroke-width="1.8"></circle><circle cx="103.1" cy="41.8" r="2.5" fill="var(--paper)" stroke="var(--navy)" stroke-width="1.8"></circle><circle cx="133.7" cy="55.4" r="2.5" fill="var(--paper)" stroke="var(--navy)" stroke-width="1.8"></circle><circle cx="164.3" cy="60.8" r="2.5" fill="var(--paper)" stroke="var(--navy)" stroke-width="1.8"></circle><circle cx="194.9" cy="58.1" r="2.5" fill="var(--paper)" stroke="var(--navy)" stroke-width="1.8"></circle><circle cx="225.4" cy="101.7" r="2.5" fill="var(--paper)" stroke="var(--navy)" stroke-width="1.8"></circle><circle cx="256.0" cy="118.0" r="4.2" fill="var(--navy)" stroke="var(--navy)" stroke-width="1.8"></circle><text x="263.0" y="122.0" text-anchor="start" class="ss-end ss-endv">48</text><text x="42.0" y="151" text-anchor="start" class="ss-axis">11/08</text><text x="133.7" y="151" text-anchor="middle" class="ss-axis">11/29</text><text x="256.0" y="151" text-anchor="end" class="ss-axis">12/27</text></svg>
+        <p class="sc-real">이 구의 공공 통계(기준일 고정): 3.3㎡당 6,079만원(서울 16위 저렴) · 인구 10만 명당 범죄 4,165건(21위) · 사설학원 526곳(10위) · 지하철역 11개(12위)</p>
+        <div class="sc-links">
+          <a class="gr-link" href="https://www.genrank.com/ko-kr/e/영등포구" target="_blank" rel="noopener">GenRank 영등포구 원문 ↗</a>
+          <a class="gr-link" href="gu/yeongdeungpo.html">구 성적표</a>
+        </div>
+      </article></div>
+      <h3 class="sub-h">8주 히스토리 추적 서울 14개 구 전체 <small>8주(2026-11-08~2026-12-27) 전국 순위</small></h3>
+      <div class="surge-all"><div class="sr-head"><span>자치구</span><span>8주 전</span><span></span><span>이번 주</span><span>변화</span><span>측정</span><span>GenRank</span></div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="금천구">금천구</button>
+        <span class="sr-from">381위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">13위</span>
+        <span class="delta delta-up">▲368</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/금천구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="강서구">강서구</button>
+        <span class="sr-from">142위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">12위</span>
+        <span class="delta delta-up">▲130</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/강서구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="구로구">구로구</button>
+        <span class="sr-from">119위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">15위</span>
+        <span class="delta delta-up">▲104</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/구로구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="양천구">양천구</button>
+        <span class="sr-from">98위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">11위</span>
+        <span class="delta delta-up">▲87</span><span class="sr-w">6주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/양천구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="노원구">노원구</button>
+        <span class="sr-from">35위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">2위</span>
+        <span class="delta delta-up">▲33</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/노원구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="도봉구">도봉구</button>
+        <span class="sr-from">55위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">22위</span>
+        <span class="delta delta-up">▲33</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/도봉구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="관악구">관악구</button>
+        <span class="sr-from">29위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">1위</span>
+        <span class="delta delta-up">▲28</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/관악구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="은평구">은평구</button>
+        <span class="sr-from">28위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">20위</span>
+        <span class="delta delta-up">▲8</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/은평구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="성동구">성동구</button>
+        <span class="sr-from">16위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">10위</span>
+        <span class="delta delta-up">▲6</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/성동구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="마포구">마포구</button>
+        <span class="sr-from">5위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">6위</span>
+        <span class="delta delta-down">▼1</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/마포구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="송파구">송파구</button>
+        <span class="sr-from">3위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">8위</span>
+        <span class="delta delta-down">▼5</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/송파구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="서초구">서초구</button>
+        <span class="sr-from">1위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">7위</span>
+        <span class="delta delta-down">▼6</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/서초구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="강남구">강남구</button>
+        <span class="sr-from">13위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">26위</span>
+        <span class="delta delta-down">▼13</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/강남구" target="_blank" rel="noopener">원문 ↗</a>
+      </div><div class="sr-row">
+        <button class="gu-open sr-gu" type="button" data-gu="영등포구">영등포구</button>
+        <span class="sr-from">12위</span>
+        <span class="sr-arrow" aria-hidden="true">→</span>
+        <span class="sr-to">48위</span>
+        <span class="delta delta-down">▼36</span><span class="sr-w">8주</span>
+        <a class="gr-link" href="https://www.genrank.com/ko-kr/e/영등포구" target="_blank" rel="noopener">원문 ↗</a>
+      </div></div>
+      <p class="data-note">※ 양천구(6주 측정)는 8주 중 원본에 없는 주가 있어 점을 찍지 않았습니다. 없는 주의 순위는 지어내지 않습니다.</p>
+      <p class="data-note">※ 국토교통부 실거래가·경찰청 범죄통계·서울교육통계연보·서울교통공사 통계는 자치구 단위 공표값이라 이 앱의 비교 기간 동안 같은 값(기준일: 집값 2026년 11월 · 치안 2024년 · 학군 2025년 · 교통 2025.08)을 씁니다. 과거 주 히스토리가 원본에 없는 11개 구(강동구·동작구·성북구·동대문구·용산구·중랑구·강북구·서대문구·종로구·광진구·중구)는 추적 대상에서 빠져 있습니다.</p></div>
+    </section>
+
+    <!-- ───────────── 04 주간 변동 리포트 ───────────── -->
+    <section class="section-alt" id="weekly" aria-labelledby="weekly-title">
+      <div class="wrap">
+      <div class="section-head">
+        <span class="section-no">04</span>
         <div>
           <h2 id="weekly-title">주간 변동 리포트</h2>
           <p class="section-desc">GenRank 실제 8주 히스토리(<span class="js-hist-first">2026-11-08</span>~<span class="js-week">2026-12-27</span>)로 지난주보다 어떻게 움직였는지 봅니다. 원본에 없는 주는 비워 둡니다.</p>
@@ -376,10 +661,10 @@
           </div>
     </section>
 
-    <!-- ───────────── 03 순위 판독 (AI vs 현실) ───────────── -->
+    <!-- ───────────── 05 순위 판독 (AI vs 현실) ───────────── -->
     <section class="section" id="explorer" aria-labelledby="explorer-title">
       <div class="section-head">
-        <span class="section-no">03</span>
+        <span class="section-no">05</span>
         <div>
           <h2 id="explorer-title">내 조건을 고르면, AI 순위가 뒤집힙니다</h2>
           <p class="section-desc">AI 순위 그대로, 또는 네 가지 현실 기준으로 다시 줄 세웁니다. 모든 순위 옆에 측정 주 배지와 GenRank 원문 링크가 붙습니다.</p>
@@ -608,11 +893,11 @@
       </div>
     </section>
 
-    <!-- ───────────── 04 이사·계약 전 3분 체크리스트 ───────────── -->
+    <!-- ───────────── 06 이사·계약 전 3분 체크리스트 ───────────── -->
     <section class="section-alt" id="checklist" aria-labelledby="checklist-title">
       <div class="wrap">
       <div class="section-head">
-        <span class="section-no">04</span>
+        <span class="section-no">06</span>
         <div>
           <h2 id="checklist-title">이사·계약 전 3분 실행 체크리스트</h2>
           <p class="section-desc">선택한 구의 실제 수치(평당가·전세가율·범죄·학원·역)가 항목 안에 들어 있습니다. 체크한 내용은 이 브라우저에 저장됩니다.</p>
@@ -702,10 +987,10 @@
           </div>
     </section>
 
-    <!-- ───────────── 05 25개 구 성적표 ───────────── -->
+    <!-- ───────────── 07 25개 구 성적표 ───────────── -->
     <section class="section" id="scorecards" aria-labelledby="score-title">
       <div class="section-head">
-        <span class="section-no">05</span>
+        <span class="section-no">07</span>
         <div>
           <h2 id="score-title">서울 25개 구 현실 성적표</h2>
           <p class="section-desc">머리글을 누르면 그 지표 순으로 정렬됩니다. 구 이름을 누르면 상세 성적표가 열리고, 맨 아래 <a href="#gu-index">서울 25개 구 전용 페이지</a>에서 구별 주소로 바로 갈 수 있습니다.</p>
@@ -1009,11 +1294,11 @@
       <p class="table-note">집값·전세: 국토교통부 실거래가 공개시스템(2026년 11월 계약분) · 치안: 경찰청 범죄 발생 지역별 통계(2024) 기반 인구 10만 명당 범죄 건수 · 학군: 서울특별시교육청 서울교육통계연보 2025 사설학원 수 · 교통: 서울교통공사 자치구별 지하철역 정보(2025-08-04 파일) · AI 순위: GenRank.com <span class="js-week">2026-12-27</span> 주(방법론 v<span class="js-method">7.3</span>)</p>
     </section>
 
-    <!-- ───────────── 06 1:1 맞대결 + 찜한 동네 비교 ───────────── -->
+    <!-- ───────────── 08 1:1 맞대결 + 찜한 동네 비교 ───────────── -->
     <section class="section-alt" id="duel" aria-labelledby="duel-title">
       <div class="wrap">
       <div class="section-head">
-        <span class="section-no">06</span>
+        <span class="section-no">08</span>
         <div>
           <h2 id="duel-title">두 동네 1:1 맞대결</h2>
           <p class="section-desc">두 구를 고르면 AI 추천과 현실 지표를 나란히 비교합니다. 순위 카드의 <strong>찜</strong>으로 최대 3곳을 담아 두면 여기서 한 번에 맞대결로 넘어갑니다.</p>
@@ -1116,10 +1401,10 @@
           </div>
     </section>
 
-    <!-- ───────────── 07 AI 6곳 비교 ───────────── -->
+    <!-- ───────────── 09 AI 6곳 비교 ───────────── -->
     <section class="section" id="ai-compare" aria-labelledby="ai-title">
       <div class="section-head">
-        <span class="section-no">07</span>
+        <span class="section-no">09</span>
         <div>
           <h2 id="ai-title">AI 6곳은 서로 다른 동네를 추천했습니다</h2>
           <p class="section-desc">GenRank.com이 6개 AI에 6개 질문을 4주간 반복 측정한 결과입니다. 모델별 언급 횟수를 그대로 옮겼습니다. <a href="https://www.genrank.com/ko-kr/c/places-realestate" target="_blank" rel="noopener" style="color:var(--coral);font-weight:700;text-decoration:none">GenRank 원본 순위 보기 ↗</a></p>
@@ -1174,11 +1459,11 @@
       </article></div>
     </section>
 
-    <!-- ───────────── 08 데이터 출처 ───────────── -->
+    <!-- ───────────── 10 데이터 출처 ───────────── -->
     <section class="section-alt" id="sources" aria-labelledby="sources-title">
       <div class="wrap">
       <div class="section-head">
-        <span class="section-no">08</span>
+        <span class="section-no">10</span>
         <div>
           <h2 id="sources-title">데이터 출처와 판독 방법</h2>
           <p class="section-desc">숫자는 지어내지 않았습니다. 모든 지표에 원자료와 기준일을 적어 두었습니다.</p>
