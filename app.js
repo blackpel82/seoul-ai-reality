@@ -88,6 +88,25 @@
     용산구: "yongsan", 은평구: "eunpyeong", 종로구: "jongno", 중구: "jung", 중랑구: "jungnang",
   };
   const HASH_TO_GU = Object.keys(GU_HASH).reduce((o, g) => { o[GU_HASH[g]] = g; return o; }, {});
+  /* v5: 서울 25개 구 법정동 코드(행정표준코드 앞 5자리) — 국토교통부 실거래가 조회 기준 */
+  const GU_CODE = {
+    종로구: "11110", 중구: "11140", 용산구: "11170", 성동구: "11200", 광진구: "11215",
+    동대문구: "11230", 중랑구: "11260", 성북구: "11290", 강북구: "11305", 도봉구: "11320",
+    노원구: "11350", 은평구: "11380", 서대문구: "11410", 마포구: "11440", 양천구: "11470",
+    강서구: "11500", 구로구: "11530", 금천구: "11545", 영등포구: "11560", 동작구: "11590",
+    관악구: "11620", 서초구: "11650", 강남구: "11680", 송파구: "11710", 강동구: "11740",
+  };
+  /* v5: 구별 실거래·임장 매물 검색 바로가기 — 모두 무료 공개 페이지(로그인·결제 없음) */
+  function searchLinks(gu) {
+    const code = GU_CODE[gu] || "";
+    const q = encodeURIComponent("서울특별시 " + gu + " 아파트 매매 시세");
+    return {
+      naver: "https://search.naver.com/search.naver?where=nexearch&query=" + q,
+      molit: "https://rt.molit.go.kr/pt/xls/xls.do",
+      asil: "https://asil.kr/asil/index.jsp",
+      code: code,
+    };
+  }
   function guPageHref(gu) { return "gu/" + (GU_HASH[gu] || "") + ".html"; }
   function guPageUrl(gu) {
     const base = (BASE_META.canonical || location.href).split("?")[0].split("#")[0].replace(/\/+$/, "");
@@ -106,17 +125,22 @@
     recent: "genrank_v3_recent",
   };
 
-  /* ───────── localStorage 안전 래퍼 ───────── */
+  /* ───────── localStorage 안전 래퍼 (차단 환경에서는 세션 메모리로 대체) ───────── */
+  const memStore = {};
   function lsGet(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
-      if (raw == null) return fallback;
+      if (raw == null) return Object.prototype.hasOwnProperty.call(memStore, key) ? JSON.parse(memStore[key]) : fallback;
       const v = JSON.parse(raw);
       return v == null ? fallback : v;
-    } catch (e) { return fallback; }
+    } catch (e) {
+      try { return Object.prototype.hasOwnProperty.call(memStore, key) ? JSON.parse(memStore[key]) : fallback; } catch (e2) { return fallback; }
+    }
   }
   function lsSet(key, val) {
-    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* 저장 불가 환경 무시 */ }
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {
+      try { memStore[key] = JSON.stringify(val); } catch (e2) { /* 저장 불가 환경 무시 */ }
+    }
   }
 
   const state = {
@@ -393,7 +417,22 @@
     if (el) el.hidden = true;
     document.documentElement.dataset.ready = "";
   }
-  function showBootError() {
+  function setDataStatus(text, warn) {
+    const el = $("#data-status");
+    const tx = $("#data-status-text");
+    if (tx && text) tx.textContent = text;
+    if (el) el.classList.toggle("is-warn", !!warn);
+  }
+  function showBootError(hasStatic) {
+    /* v5: 이미 정적 미리렌더된 본문이 있으면 DOM을 건드리지 않고 1줄 상태 배지로만 알린다 */
+    if (hasStatic) {
+      setDataStatus("내장 스냅샷 요약으로 표시 중 — 실시간 갱신 기능 일부 제한(새로고침으로 재시도)", true);
+      document.documentElement.dataset.ready = "static";
+      ["#result-summary", "#result-cards", "#movers-strip", "#weekly-list", "#rank-list", "#weekly-insight"].forEach((id) => {
+        const x = $(id); if (x) x.setAttribute("aria-busy", "false");
+      });
+      return;
+    }
     let el = $("#boot-error");
     if (!el) {
       /* 오류 안내는 정적 HTML 본문에 두지 않고, 데이터 로드가 실제로 실패했을 때만 이 스크립트가 만든다. */
@@ -1136,6 +1175,14 @@
     if (dbtn) dbtn.dataset.gu = gu;
     const plink = $("#check-page");
     if (plink) plink.href = guPageHref(gu);
+    /* v5: 구별 실거래·임장 검색 바로가기 링크 갱신 */
+    const sl = searchLinks(gu);
+    const nv = $("#sl-naver"), mo = $("#sl-molit"), as = $("#sl-asil");
+    if (nv) { nv.href = sl.naver; nv.textContent = `네이버 — ${gu} 아파트 매매·전세 시세 검색 ↗`; }
+    if (mo) { mo.href = sl.molit; mo.textContent = `국토교통부 실거래가 공개시스템 — ${gu}(법정동 ${sl.code}) 선택 후 조회 ↗`; }
+    if (as) { as.href = sl.asil; as.textContent = `아실 — ${gu} 아파트 실거래가·시세 지도 ↗`; }
+    const slTitle = $("#search-links .sl-title");
+    if (slTitle) slTitle.innerHTML = `${esc(gu)} 실거래·임장 검색 바로가기 <small>법정동 코드 ${esc(sl.code)} · 새 창으로 열림</small>`;
     updateCheckProgress(gu);
     renderResume();
   }
@@ -1161,6 +1208,94 @@
     state.checklistGu = gu;
     lsSet(LS_KEY.checklistGu, gu);
     renderChecklist();
+  }
+
+  /* ───────────────────────── v5: 캘린더(.ics) 내보내기 ───────────────────────── */
+  function icsEsc(s) {
+    return String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  }
+  function icsFold(line) {
+    /* RFC 5545: 한 줄 75옥텟 이하, 이어지는 줄은 공백 하나로 시작 */
+    const enc = new TextEncoder();
+    const out = [];
+    let cur = "", bytes = 0;
+    for (const ch of line) {
+      const n = enc.encode(ch).length;
+      if (bytes + n > 75) { out.push(cur); cur = " " + ch; bytes = 1 + n; }
+      else { cur += ch; bytes += n; }
+    }
+    if (cur) out.push(cur);
+    return out.join("\r\n");
+  }
+  function icsDate(d) {
+    const p = (n) => String(n).padStart(2, "0");
+    return d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + "T" + p(d.getUTCHours()) + p(d.getUTCMinutes()) + p(d.getUTCSeconds()) + "Z";
+  }
+  function kstAt(base, dayOffset, hh, mm) {
+    /* KST(UTC+9) 기준 날짜·시각을 UTC Date로 변환 */
+    const kst = new Date(base.getTime() + 9 * 3600 * 1000);
+    return new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate() + dayOffset, hh - 9, mm, 0));
+  }
+  function icsEvents(gu, r) {
+    const code = GU_CODE[gu] || "";
+    return [
+      { d: -7, h: 9, m: 30, mins: 90, sum: `[${gu}] 임장 — 후보 단지·학원가·야간 귀가 동선 실측`,
+        desc: `평균 매매 ${r.price.saleEok.toFixed(1)}억 · 3.3㎡당 ${nf(r.price.perPyeong)}만원 · 사설학원 ${nf(r.school.academies)}곳(서울 ${r.school.rank}위) · 인구 10만 명당 범죄 ${nf(r.safety.crimePer100k)}건(서울 ${r.safety.rank}위) · 지하철역 ${r.transit.stations}개. 학군·통학 동선, 야간 귀가 치안, 지하철 도보 실측을 현장에서 확인하세요.` },
+      { d: -3, h: 9, m: 0, mins: 30, sum: `[${gu}] 등기부등본 갑구·을구 + 국토교통부 실거래가 확인`,
+        desc: `등기부등본(소유자·근저당·가압류·신탁)과 국토교통부 실거래가 공개시스템(법정동 코드 ${code})에서 최근 거래를 대조하세요. 전세가율 ${r.price.jeonseRatio}% · 전세 ${r.price.jeonseEok.toFixed(1)}억 ÷ 매매 ${r.price.saleEok.toFixed(1)}억.` },
+      { d: -1, h: 20, m: 0, mins: 30, sum: `[${gu}] 계약 전 최종 점검 — 초기 자금·전세가율 계산`,
+        desc: `평균 매매 ${r.price.saleEok.toFixed(1)}억 기준 취득세·중개보수·이사비 포함 초기 자금과 전세가율 ${r.price.jeonseRatio}%의 깡통전세 위험을 점검하세요.` },
+      { d: 0, h: 10, m: 0, mins: 60, sum: `[${gu}] 계약·잔금 — 특약·등기부 재확인`,
+        desc: `계약 당일 등기부등본을 다시 떼어 변동이 없는지 확인하고, 잔금과 동시에 열쇠·등기필증을 받으세요.` },
+      { d: 0, h: 15, m: 0, mins: 60, sum: `[${gu}] 전입신고 + 확정일자 — 대항력·우선변제권 확보`,
+        desc: `잔금 당일 주민센터 또는 정부24에서 전입신고와 확정일자를 받아 대항력을 확보하세요. 임대차계약 신고는 30일 이내.` },
+    ];
+  }
+  function buildIcs(gu) {
+    const g = guData(gu);
+    if (!g) return "";
+    const now = new Date();
+    const stamp = icsDate(now);
+    const lines = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dongne Hyeonsil Pandokgi//GenRank 1055 v5//KO",
+      "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+      "X-WR-CALNAME:" + icsEsc(`이사·계약 일정 — ${gu}`), "X-WR-TIMEZONE:Asia/Seoul",
+    ];
+    icsEvents(gu, g.reality).forEach((e, i) => {
+      const start = kstAt(now, e.d, e.h, e.m);
+      const end = new Date(start.getTime() + e.mins * 60000);
+      lines.push("BEGIN:VEVENT");
+      lines.push("UID:genrank-v5-" + (GU_HASH[gu] || "gu") + "-" + e.d + "-" + i + "-" + stamp + "@seoul-ai-reality");
+      lines.push("DTSTAMP:" + stamp);
+      lines.push("DTSTART:" + icsDate(start));
+      lines.push("DTEND:" + icsDate(end));
+      lines.push("SUMMARY:" + icsEsc(e.sum));
+      lines.push("DESCRIPTION:" + icsEsc(e.desc));
+      lines.push("LOCATION:" + icsEsc("서울특별시 " + gu));
+      lines.push("BEGIN:VALARM"); lines.push("TRIGGER:-PT30M"); lines.push("ACTION:DISPLAY");
+      lines.push("DESCRIPTION:" + icsEsc(e.sum)); lines.push("END:VALARM");
+      lines.push("END:VEVENT");
+    });
+    lines.push("END:VCALENDAR");
+    return lines.map(icsFold).join("\r\n") + "\r\n";
+  }
+  function downloadIcs(gu) {
+    const text = buildIcs(gu);
+    if (!text) return;
+    try {
+      const blob = new Blob([text], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `이사-계약-일정_${gu}.ics`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast(`${gu} 이사·계약 일정 5개를 캘린더(.ics) 파일로 저장했습니다.`);
+    } catch (e) {
+      toast("이 브라우저에서는 파일 저장이 막혀 있어요. 체크리스트 텍스트 복사를 이용해 주세요.");
+    }
   }
 
   /* ───────────────────────── 05 성적표 표 ───────────────────────── */
@@ -2256,6 +2391,31 @@
       renderChecklist();
       toast(`${state.checklistGu} 체크를 초기화했어요.`);
     });
+    const icsBtn = $("#check-ics");
+    if (icsBtn) icsBtn.addEventListener("click", () => {
+      if (!state.checklistGu) return;
+      downloadIcs(state.checklistGu);
+    });
+    /* v5: 실사용 시나리오 카드 → 조건 칩 세팅 후 결과 섹션으로 이동 */
+    $$("[data-scen-persona]").forEach((btn) => btn.addEventListener("click", () => {
+      if (!state.data) return;
+      const p = btn.dataset.scenPersona;
+      if (state.data.personas[p]) {
+        state.persona = p;
+        if (state.mode !== "ai") state.mode = p;
+        if (btn.dataset.scenBudget === "jeonse") {
+          state.budgetType = "jeonse";
+          if (state.budgets.jeonse < 4) state.budgets.jeonse = 4;   // 시나리오 ② 문구의 '전세 예산 4억'
+        }
+        saveCond();
+        renderDiag();
+        if (state.mode !== "ai") {
+          syncPersonaBar(); syncWeekSelects(); renderRanking({ animate: true }); renderSummary(); renderDuel();
+        }
+        renderResult(); renderWeekly(); renderChecklist(); renderBiasMatch(); updateUrl();
+      }
+      const sec = $("#result"); if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
     $("#check-drawer").addEventListener("click", () => {
       if (state.checklistGu) openDrawer(state.checklistGu);
     });
@@ -2394,6 +2554,7 @@
       renderBasketCompare();
       renderResume();
       updateUrl();
+      setDataStatus(`내장 데이터 스냅샷 · GenRank ${state.latestWeek} 에디션 · 서버 요청 0으로 즉시 표시`, false);
       document.documentElement.dataset.ready = "1";
       if (state.pendingGu) {
         const g = state.pendingGu;
@@ -2402,7 +2563,7 @@
       }
     } catch (err) {
       console.error("[genrank] 데이터 로드 실패:", err);
-      showBootError();
+      showBootError(alreadyRendered);
     }
   }
 

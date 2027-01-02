@@ -1333,3 +1333,50 @@ body.has-basket .toast { bottom: 86px; }
   .sr-to { font-size: 12.5px; }
   .sr-row .gr-link { margin-left: auto; }
 }
+
+/* ───────── v5: 데이터 상태 배지 · 방법론 리드 · 실사용 시나리오 · 구별 검색 링크 ───────── */
+.data-status { max-width: 1180px; margin: 0 auto; padding: 7px 24px 0; display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.data-status .ds-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); flex: 0 0 auto; }
+.data-status.is-warn { color: #7d2715; }
+.data-status.is-warn .ds-dot { background: var(--coral); }
+
+.hero-method { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.hero-method span { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 800; color: var(--navy); background: var(--paper); border: 1px solid var(--line-strong); border-radius: 999px; padding: 4px 10px; letter-spacing: -0.01em; }
+.hero-method span:first-child { background: var(--navy); color: #f9f4e8; border-color: var(--navy); }
+
+.scen-section { padding-top: 44px; }
+.scen-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.scen-card { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 18px 18px 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 9px; }
+.scen-kicker { font-size: 11px; font-weight: 800; letter-spacing: .04em; color: var(--coral); }
+.scen-card h3 { font-size: 19px; font-weight: 800; color: var(--navy); letter-spacing: -0.02em; }
+.scen-body { font-size: 12.8px; color: var(--ink-2); line-height: 1.6; }
+.scen-body strong { color: var(--navy); }
+.scen-flip { font-size: 12.3px; color: var(--ink-2); background: var(--gold-soft); border-left: 3px solid var(--gold); border-radius: 0 8px 8px 0; padding: 8px 10px; line-height: 1.55; }
+.scen-flip strong { color: var(--navy); }
+.scen-steps { margin: 0; padding: 0 0 0 16px; font-size: 12.2px; color: var(--ink-2); line-height: 1.65; }
+.scen-steps li::marker { color: var(--coral); }
+.scen-steps b { color: var(--navy); font-weight: 800; }
+.scen-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 6px; }
+.scen-actions .btn { min-height: 40px; }
+.scen-foot { margin-top: 12px; font-size: 11.5px; color: var(--muted); line-height: 1.55; }
+
+.search-links { margin-top: 12px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; }
+.sl-title { font-size: 12.5px; font-weight: 800; color: var(--navy); margin-bottom: 8px; }
+.sl-title small { font-weight: 600; }
+.sl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.sl-grid a { display: flex; align-items: center; min-height: 40px; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--paper); font-size: 11.8px; font-weight: 700; color: var(--navy); text-decoration: none; line-height: 1.4; }
+.sl-grid a:hover, .sl-grid a:focus-visible { border-color: var(--navy); background: #fff; outline: none; }
+
+@media (max-width: 1060px) {
+  .scen-grid { grid-template-columns: 1fr; }
+  .sl-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .data-status { padding: 6px 16px 0; font-size: 10.8px; }
+  .hero-method { margin-top: 10px; gap: 4px; }
+  .hero-method span { font-size: 10.4px; padding: 3px 8px; }
+  .scen-section { padding-top: 34px; }
+  .scen-card { padding: 14px; }
+  .scen-card h3 { font-size: 17px; }
+  .scen-actions .btn { flex: 1 1 100%; min-height: 44px; }
+}
