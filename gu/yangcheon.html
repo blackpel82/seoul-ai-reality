@@ -197,7 +197,15 @@
           <span class="ci-text">양천구는 GenRank 전국 11위(서울 7위, 전주 14위 → 11위, 2026-12-27 주). GenRank 원문에서 이번 주 순위와 AI 6곳 추천을 직접 확인했나요?</span>
         </label>
       </li></ol>
-        <p class="caveat">※ 체크한 내용은 이 브라우저(localStorage)에만 저장되고 메인 페이지의 같은 체크리스트와 이어집니다. 체크리스트 속 수치는 자치구 평균값이라 동·단지별 차이는 담기지 않았습니다. 실제 계약 전 등기부등본·실거래가·현장 확인을 직접 하세요. 출처: GenRank.com · 국토교통부 실거래가(2026.11) · 경찰청 범죄통계(2024) · 서울교육통계연보 2025 · 서울교통공사(2025.08)</p>
+        <div class="check-actions">
+          <button class="btn btn-primary" id="gu-ics" type="button">캘린더(.ics) 저장</button>
+          <a class="btn btn-ghost" href="../index.html#checklist">메인 체크리스트와 이어서 하기</a>
+        </div>
+        <div class="search-links" id="search-links" aria-label="구별 실거래·임장 검색 바로가기">
+          <p class="sl-title">양천구 실거래·임장 검색 바로가기 <small>법정동 코드 11470 · 새 창으로 열림</small></p>
+          <div class="sl-grid"><a id="sl-naver" href="https://search.naver.com/search.naver?where=nexearch&amp;query=%EC%84%9C%EC%9A%B8%ED%8A%B9%EB%B3%84%EC%8B%9C%20%EC%96%91%EC%B2%9C%EA%B5%AC%20%EC%95%84%ED%8C%8C%ED%8A%B8%20%EB%A7%A4%EB%A7%A4%20%EC%8B%9C%EC%84%B8" target="_blank" rel="noopener">네이버 — 양천구 아파트 매매·전세 시세 검색 ↗</a><a id="sl-molit" href="https://rt.molit.go.kr/pt/xls/xls.do" target="_blank" rel="noopener">국토교통부 실거래가 공개시스템 — 양천구(법정동 11470) 선택 후 조회 ↗</a><a id="sl-asil" href="https://asil.kr/asil/index.jsp" target="_blank" rel="noopener">아실 — 양천구 아파트 실거래가·시세 지도 ↗</a></div>
+        </div>
+        <p class="caveat">※ 체크한 내용은 이 브라우저(localStorage)에만 저장되고 메인 페이지의 같은 체크리스트와 이어집니다. 캘린더(.ics) 저장은 임장 D-7 · 등기부·실거래가 D-3 · 자금 점검 D-1 · 계약·잔금 D0 · 전입신고·확정일자 D0 오후 일정 5개를 만들어 줍니다. 체크리스트 속 수치는 자치구 평균값이라 동·단지별 차이는 담기지 않았습니다. 실제 계약 전 등기부등본·실거래가·현장 확인을 직접 하세요. 출처: GenRank.com · 국토교통부 실거래가(2026.11) · 경찰청 범죄통계(2024) · 서울교육통계연보 2025 · 서울교통공사(2025.08)</p>
       </div>
       <p class="dr-foot">출처: GenRank.com (places-realestate, 2026-12-27, 방법론 v7.3) · 국토교통부 실거래가 공개시스템(2026년 11월 계약분) · 경찰청 범죄 발생 지역별 통계(2024) / 행정안전부 주민등록인구(2025.12) · 서울특별시교육청 서울교육통계연보 2025 · 서울교통공사 자치구별 지하철역 정보(2025-08-04 파일). 자치구 평균값이며 동·단지별 차이는 담기지 않습니다.</p>
     </section>
@@ -268,6 +276,48 @@
       });
     });
     paint();
+  })();
+
+  /* v5: 구별 페이지 캘린더(.ics) 저장 — 임장 D-7 · 등기부·실거래가 D-3 · 자금 점검 D-1 · 계약·잔금 D0 · 전입신고·확정일자 D0 오후 */
+  (function () {
+    var GU = "양천구", CODE = "11470", btn = document.getElementById("gu-ics");
+    if (!btn) return;
+    function esc(s) { return String(s).replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\,").replace(/\r?\n/g, "\\\\n"); }
+    function fold(line) {
+      var enc = new TextEncoder(), out = [], cur = "", n = 0;
+      for (var i = 0; i < line.length; i++) {
+        var ch = line[i], b = enc.encode(ch).length;
+        if (n + b > 75) { out.push(cur); cur = " " + ch; n = 1 + b; } else { cur += ch; n += b; }
+      }
+      if (cur) out.push(cur);
+      return out.join("\r\n");
+    }
+    function pad(x) { return (x < 10 ? "0" : "") + x; }
+    function fmt(d) { return d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + "T" + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + "00Z"; }
+    function kst(base, off, hh, mm) { var k = new Date(base.getTime() + 9 * 3600000); return new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() + off, hh - 9, mm, 0)); }
+    btn.addEventListener("click", function () {
+      var now = new Date(), stamp = fmt(now);
+      var ev = [
+        [-7, 9, 30, 90, "[" + GU + "] 임장 — 후보 단지·학원가·야간 귀가 동선 실측", "평균 매매 13.2억 · 3.3㎡당 5,756만원 · 사설학원 1,166곳 · 인구 10만 명당 범죄 2,322건(서울 5위) · 지하철역 5개. 현장에서 통학·야간 귀가·도보 동선을 확인하세요."],
+        [-3, 9, 0, 30, "[" + GU + "] 등기부등본 갑구·을구 + 국토교통부 실거래가 확인", "등기부등본과 국토교통부 실거래가 공개시스템(법정동 코드 " + CODE + ")에서 최근 거래를 대조하세요. 전세가율 51.5% · 전세 6.8억 ÷ 매매 13.2억."],
+        [-1, 20, 0, 30, "[" + GU + "] 계약 전 최종 점검 — 초기 자금·전세가율 계산", "평균 매매 13.2억 기준 취득세·중개보수·이사비 포함 초기 자금과 깡통전세 위험을 점검하세요."],
+        [0, 10, 0, 60, "[" + GU + "] 계약·잔금 — 특약·등기부 재확인", "계약 당일 등기부등본을 다시 떼어 변동이 없는지 확인하고 잔금과 동시에 열쇠·등기필증을 받으세요."],
+        [0, 15, 0, 60, "[" + GU + "] 전입신고 + 확정일자 — 대항력·우선변제권 확보", "잔금 당일 주민센터 또는 정부24에서 전입신고와 확정일자를 받으세요. 임대차계약 신고는 30일 이내."]
+      ];
+      var lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dongne Hyeonsil Pandokgi//GenRank 1055 v5//KO", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:" + esc("이사·계약 일정 — " + GU), "X-WR-TIMEZONE:Asia/Seoul"];
+      ev.forEach(function (e, i) {
+        var st = kst(now, e[0], e[1], e[2]), en = new Date(st.getTime() + e[3] * 60000);
+        lines.push("BEGIN:VEVENT", "UID:genrank-v5-yangcheon-" + e[0] + "-" + i + "-" + stamp + "@seoul-ai-reality", "DTSTAMP:" + stamp, "DTSTART:" + fmt(st), "DTEND:" + fmt(en), "SUMMARY:" + esc(e[4]), "DESCRIPTION:" + esc(e[5]), "LOCATION:" + esc("서울특별시 " + GU), "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", "DESCRIPTION:" + esc(e[4]), "END:VALARM", "END:VEVENT");
+      });
+      lines.push("END:VCALENDAR");
+      var text = lines.map(fold).join("\r\n") + "\r\n";
+      try {
+        var url = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" }));
+        var a = document.createElement("a"); a.href = url; a.download = "이사-계약-일정_" + GU + ".ics";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+      } catch (err) {}
+    });
   })();
   </script>
 </body>
