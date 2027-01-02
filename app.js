@@ -426,7 +426,7 @@
   function showBootError(hasStatic) {
     /* v5: 이미 정적 미리렌더된 본문이 있으면 DOM을 건드리지 않고 1줄 상태 배지로만 알린다 */
     if (hasStatic) {
-      setDataStatus("내장 스냅샷 요약으로 표시 중 — 실시간 갱신 기능 일부 제한(새로고침으로 재시도)", true);
+      setDataStatus("내장 스냅샷 요약으로 표시 중 — 실시간 갱신 기능 일부 제한(새로고침으로 재시도) · 출처: GenRank.com", true);
       document.documentElement.dataset.ready = "static";
       ["#result-summary", "#result-cards", "#movers-strip", "#weekly-list", "#rank-list", "#weekly-insight"].forEach((id) => {
         const x = $(id); if (x) x.setAttribute("aria-busy", "false");
@@ -2554,7 +2554,7 @@
       renderBasketCompare();
       renderResume();
       updateUrl();
-      setDataStatus(`내장 데이터 스냅샷 · GenRank ${state.latestWeek} 에디션 · 서버 요청 0으로 즉시 표시`, false);
+      setDataStatus(`내장 데이터 스냅샷 · GenRank ${state.latestWeek} 에디션 · 서버 요청 0으로 즉시 표시 · 출처: GenRank.com`, false);
       document.documentElement.dataset.ready = "1";
       if (state.pendingGu) {
         const g = state.pendingGu;

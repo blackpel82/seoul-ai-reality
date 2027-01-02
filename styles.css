@@ -1380,3 +1380,7 @@ body.has-basket .toast { bottom: 86px; }
   .scen-card h3 { font-size: 17px; }
   .scen-actions .btn { flex: 1 1 100%; min-height: 44px; }
 }
+
+/* v5.1: 출처 고지 라인 (히어로 부근) */
+.hero-source { margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--muted); font-weight: 600; }
+.gu-hero .hero-source { margin-top: 6px; }
