@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-GenRank 동네 현실 판독기 v4 — 정적 미리렌더 빌드 스크립트
+GenRank 동네 현실 판독기 v5 — 정적 미리렌더 빌드 스크립트
 
   입력 : index.template.html · data/data.json · app.js · styles.css
-  출력 : index.html                 (홈 + 기본 조건 추천 3곳 + v4 AI 편향·성향 해부(#ai-bias, 질문 탭·
-                                     최애·무시 히트맵·성향 맞춤 AI) + v4 368계단 역주행(#ai-surge,
-                                     인라인 SVG 8주 차트·추적 14개 구 전체) + 주간 변동 Top 3
-                                     + 체크리스트 8항목 + 25개 구 성적표 + GenRank 원문 링크 + 구별 페이지 링크 25개)
-         gu/{slug}.html × 25       (서울 자치구 전용 정적 페이지 — 고유 title/description/og/canonical)
+  출력 : index.html                 (홈 + 실사용 시나리오 3가지(#scenarios) + 기본 조건 추천 3곳 + v4 AI 편향·성향
+                                     해부(#ai-bias) + 368계단 역주행(#ai-surge) + 주간 변동 Top 3
+                                     + 체크리스트 8항목(진행률·초기화·.ics 저장·구별 검색 링크) + 25개 구 성적표
+                                     + GenRank 원문 링크 + 구별 페이지 링크 25개)
+         gu/{slug}.html × 25       (서울 자치구 전용 정적 페이지 — 고유 title/description/og/canonical + 검색 링크 + .ics)
          sitemap.xml               (홈 + 25개 구 = 26개 정적 URL)
 
   렌더 방식: Playwright(Chromium)로 index.template.html 을 실제로 한 번 렌더한 뒤
@@ -56,9 +56,29 @@ SLUG = {
     "용산구": "yongsan", "은평구": "eunpyeong", "종로구": "jongno", "중구": "jung", "중랑구": "jungnang",
 }
 
+# 서울 25개 구 법정동 코드(행정표준코드 앞 5자리) — 국토교통부 실거래가 조회 기준
+GU_CODE = {
+    "종로구": "11110", "중구": "11140", "용산구": "11170", "성동구": "11200", "광진구": "11215",
+    "동대문구": "11230", "중랑구": "11260", "성북구": "11290", "강북구": "11305", "도봉구": "11320",
+    "노원구": "11350", "은평구": "11380", "서대문구": "11410", "마포구": "11440", "양천구": "11470",
+    "강서구": "11500", "구로구": "11530", "금천구": "11545", "영등포구": "11560", "동작구": "11590",
+    "관악구": "11620", "서초구": "11650", "강남구": "11680", "송파구": "11710", "강동구": "11740",
+}
+
 
 def nf(n):
     return f"{int(n):,}"
+
+
+def search_links_html(gu):
+    """구별 실거래·임장 검색 바로가기 3종(무료 공개 페이지, 새 창)."""
+    code = GU_CODE.get(gu, "")
+    q = urllib.parse.quote(f"서울특별시 {gu} 아파트 매매 시세")
+    return (
+        f'<a id="sl-naver" href="https://search.naver.com/search.naver?where=nexearch&amp;query={q}" target="_blank" rel="noopener">네이버 — {esc(gu)} 아파트 매매·전세 시세 검색 ↗</a>'
+        f'<a id="sl-molit" href="https://rt.molit.go.kr/pt/xls/xls.do" target="_blank" rel="noopener">국토교통부 실거래가 공개시스템 — {esc(gu)}(법정동 {code}) 선택 후 조회 ↗</a>'
+        f'<a id="sl-asil" href="https://asil.kr/asil/index.jsp" target="_blank" rel="noopener">아실 — {esc(gu)} 아파트 실거래가·시세 지도 ↗</a>'
+    )
 
 
 def esc(s):
@@ -194,6 +214,11 @@ def build_gu_page(data, gu, drawer_body, chk):
         "@@CHK_TITLE@@": esc(chk["title"]),
         "@@CHK_SUB@@": chk["sub"],
         "@@CHK_ITEMS@@": chk["itemsHtml"],
+        "@@SEARCH_LINKS@@": search_links_html(gu),
+        "@@CODE@@": GU_CODE.get(gu, ""),
+        "@@SLUG@@": m["slug"],
+        "@@SALE@@": f"{r['price']['saleEok']:.1f}",
+        "@@JEONSE@@": f"{r['price']['jeonseEok']:.1f}",
         "@@N_ITEMS@@": str(len(chk["items"])),
         "@@TOTAL@@": str(data["meta"]["genrank"]["totalEntities"]),
         "@@CAT_URL@@": esc(cat_url),
@@ -292,7 +317,15 @@ GU_TEMPLATE = """<!doctype html>
           <div class="cp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="@@N_ITEMS@@" aria-valuenow="0" id="check-bar"><i style="width:0%"></i></div>
         </div>
         <ol class="check-list" id="check-list">@@CHK_ITEMS@@</ol>
-        <p class="caveat">※ 체크한 내용은 이 브라우저(localStorage)에만 저장되고 메인 페이지의 같은 체크리스트와 이어집니다. 체크리스트 속 수치는 자치구 평균값이라 동·단지별 차이는 담기지 않았습니다. 실제 계약 전 등기부등본·실거래가·현장 확인을 직접 하세요. 출처: GenRank.com · 국토교통부 실거래가(2026.11) · 경찰청 범죄통계(2024) · 서울교육통계연보 2025 · 서울교통공사(2025.08)</p>
+        <div class="check-actions">
+          <button class="btn btn-primary" id="gu-ics" type="button">캘린더(.ics) 저장</button>
+          <a class="btn btn-ghost" href="../index.html#checklist">메인 체크리스트와 이어서 하기</a>
+        </div>
+        <div class="search-links" id="search-links" aria-label="구별 실거래·임장 검색 바로가기">
+          <p class="sl-title">@@GU@@ 실거래·임장 검색 바로가기 <small>법정동 코드 @@CODE@@ · 새 창으로 열림</small></p>
+          <div class="sl-grid">@@SEARCH_LINKS@@</div>
+        </div>
+        <p class="caveat">※ 체크한 내용은 이 브라우저(localStorage)에만 저장되고 메인 페이지의 같은 체크리스트와 이어집니다. 캘린더(.ics) 저장은 임장 D-7 · 등기부·실거래가 D-3 · 자금 점검 D-1 · 계약·잔금 D0 · 전입신고·확정일자 D0 오후 일정 5개를 만들어 줍니다. 체크리스트 속 수치는 자치구 평균값이라 동·단지별 차이는 담기지 않았습니다. 실제 계약 전 등기부등본·실거래가·현장 확인을 직접 하세요. 출처: GenRank.com · 국토교통부 실거래가(2026.11) · 경찰청 범죄통계(2024) · 서울교육통계연보 2025 · 서울교통공사(2025.08)</p>
       </div>
       <p class="dr-foot">출처: GenRank.com (places-realestate, @@WEEK@@, 방법론 v@@METHOD@@) · 국토교통부 실거래가 공개시스템(2026년 11월 계약분) · 경찰청 범죄 발생 지역별 통계(2024) / 행정안전부 주민등록인구(2025.12) · 서울특별시교육청 서울교육통계연보 2025 · 서울교통공사 자치구별 지하철역 정보(2025-08-04 파일). 자치구 평균값이며 동·단지별 차이는 담기지 않습니다.</p>
     </section>
@@ -364,6 +397,48 @@ GU_TEMPLATE = """<!doctype html>
     });
     paint();
   })();
+
+  /* v5: 구별 페이지 캘린더(.ics) 저장 — 임장 D-7 · 등기부·실거래가 D-3 · 자금 점검 D-1 · 계약·잔금 D0 · 전입신고·확정일자 D0 오후 */
+  (function () {
+    var GU = "@@GU@@", CODE = "@@CODE@@", btn = document.getElementById("gu-ics");
+    if (!btn) return;
+    function esc(s) { return String(s).replace(/\\\\/g, "\\\\\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\\r?\\n/g, "\\\\\\\\n"); }
+    function fold(line) {
+      var enc = new TextEncoder(), out = [], cur = "", n = 0;
+      for (var i = 0; i < line.length; i++) {
+        var ch = line[i], b = enc.encode(ch).length;
+        if (n + b > 75) { out.push(cur); cur = " " + ch; n = 1 + b; } else { cur += ch; n += b; }
+      }
+      if (cur) out.push(cur);
+      return out.join("\\r\\n");
+    }
+    function pad(x) { return (x < 10 ? "0" : "") + x; }
+    function fmt(d) { return d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + "T" + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + "00Z"; }
+    function kst(base, off, hh, mm) { var k = new Date(base.getTime() + 9 * 3600000); return new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() + off, hh - 9, mm, 0)); }
+    btn.addEventListener("click", function () {
+      var now = new Date(), stamp = fmt(now);
+      var ev = [
+        [-7, 9, 30, 90, "[" + GU + "] 임장 — 후보 단지·학원가·야간 귀가 동선 실측", "평균 매매 @@SALE@@억 · 3.3㎡당 @@PP@@만원 · 사설학원 @@ACAD@@곳 · 인구 10만 명당 범죄 @@CRIME@@건(서울 @@RKSAFE@@위) · 지하철역 @@ST@@개. 현장에서 통학·야간 귀가·도보 동선을 확인하세요."],
+        [-3, 9, 0, 30, "[" + GU + "] 등기부등본 갑구·을구 + 국토교통부 실거래가 확인", "등기부등본과 국토교통부 실거래가 공개시스템(법정동 코드 " + CODE + ")에서 최근 거래를 대조하세요. 전세가율 @@RATIO@@% · 전세 @@JEONSE@@억 ÷ 매매 @@SALE@@억."],
+        [-1, 20, 0, 30, "[" + GU + "] 계약 전 최종 점검 — 초기 자금·전세가율 계산", "평균 매매 @@SALE@@억 기준 취득세·중개보수·이사비 포함 초기 자금과 깡통전세 위험을 점검하세요."],
+        [0, 10, 0, 60, "[" + GU + "] 계약·잔금 — 특약·등기부 재확인", "계약 당일 등기부등본을 다시 떼어 변동이 없는지 확인하고 잔금과 동시에 열쇠·등기필증을 받으세요."],
+        [0, 15, 0, 60, "[" + GU + "] 전입신고 + 확정일자 — 대항력·우선변제권 확보", "잔금 당일 주민센터 또는 정부24에서 전입신고와 확정일자를 받으세요. 임대차계약 신고는 30일 이내."]
+      ];
+      var lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dongne Hyeonsil Pandokgi//GenRank 1055 v5//KO", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:" + esc("이사·계약 일정 — " + GU), "X-WR-TIMEZONE:Asia/Seoul"];
+      ev.forEach(function (e, i) {
+        var st = kst(now, e[0], e[1], e[2]), en = new Date(st.getTime() + e[3] * 60000);
+        lines.push("BEGIN:VEVENT", "UID:genrank-v5-@@SLUG@@-" + e[0] + "-" + i + "-" + stamp + "@seoul-ai-reality", "DTSTAMP:" + stamp, "DTSTART:" + fmt(st), "DTEND:" + fmt(en), "SUMMARY:" + esc(e[4]), "DESCRIPTION:" + esc(e[5]), "LOCATION:" + esc("서울특별시 " + GU), "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", "DESCRIPTION:" + esc(e[4]), "END:VALARM", "END:VEVENT");
+      });
+      lines.push("END:VCALENDAR");
+      var text = lines.map(fold).join("\\r\\n") + "\\r\\n";
+      try {
+        var url = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" }));
+        var a = document.createElement("a"); a.href = url; a.download = "이사-계약-일정_" + GU + ".ics";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+      } catch (err) {}
+    });
+  })();
   </script>
 </body>
 </html>
@@ -382,7 +457,7 @@ def build_sitemap(data):
         )
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-            f'  <!-- GenRank 동네 현실 판독기 v4 — 정적 URL {len(rows)}개 (홈 1 + 서울 25개 구 전용 페이지). '
+            f'  <!-- GenRank 동네 현실 판독기 v5 — 정적 URL {len(rows)}개 (홈 1 + 서울 25개 구 전용 페이지). '
             f'GenRank 에디션 {week} 기준, build_static_v3.py 생성 -->\n'
             + "\n".join(rows) + "\n</urlset>\n")
 
